@@ -276,7 +276,8 @@ Confirmed on the rev 1 PCB:
 
 Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
 
-- ❓ PAL-N on a decoder that supports it (burst scoped at 3.5822 MHz, as it should be; none of four test displays decodes PAL-N); subcarrier trim / phase, chroma delay, `h_shift`
+- ❓ subcarrier trim / phase, chroma delay, `h_shift`
+- ❓ PAL-N colour: the burst scopes at 3.5822 MHz as it should, but no display we have decodes PAL-N (four tried, all black and white). Needs a set from Argentina, Uruguay or Paraguay
 - ❓ WSS flags, CGMS-A (the CGMS-A copy bits' order in particular)
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
 - ❓ closed caption byte order (needs a CC-capable NTSC TV or decoder)
