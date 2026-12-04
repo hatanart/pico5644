@@ -272,10 +272,10 @@ Confirmed on the rev 1 PCB:
 - ✅ standards tour (`standard=all`); on a Samsung plasma NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60 all show colour (PAL-N flickers: the set does not support it)
 - ✅ `adv_regs` overrides (`0x84|0x40` shows the encoder's own colour bars)
 - ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
+- ✅ switching to / from the non-interlaced picture page without a restart (the TV or scaler takes a few seconds to resync, as with any mode change)
 
-Not yet verified on hardware:
+Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
 
-- ❓ switching to / from the picture page without a restart
 - ❓ PAL-N on a decoder that supports it (burst scoped at 3.5822 MHz, as it should be; none of four test displays decodes PAL-N); subcarrier trim / phase, chroma delay, `h_shift`
 - ❓ WSS flags, CGMS-A (the CGMS-A copy bits' order in particular)
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
