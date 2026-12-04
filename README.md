@@ -222,7 +222,7 @@ cmake --build build -j
 ```
 
 Copy `build/pm5644pico.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
-prebuilt `pm5644pico.uf2` is in the repository. Flashing new firmware keeps the drive's files.
+prebuilt `.uf2` comes with each release on the GitHub Releases page. Flashing new firmware keeps the drive's files.
 
 Build-time settings in `src/main.c`: `CSYNC_DELAY` (CSYNC timing in 37 ns steps; default 82, scoped on rev 1; the datasheet
 pipeline delay for RGB / component is 84),
