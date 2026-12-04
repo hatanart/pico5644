@@ -66,3 +66,4 @@ dedication in `LICENSE` does not cover them:
 | Teletext test page TEST25 | [mdfs.net](https://mdfs.net/System/Teletext/Samples/) | no licence stated |
 | PM8503 character set | "Aliased character set of the PM8503" by Inaxeon, Wikimedia Commons | CC0 |
 | Extra patterns, picture page | [esp32-fubk](https://github.com/hatanart/esp32-fubk) | CC0 |
+| RCA jack 3D model `pico5644/3dmodels/CONN-TH_RCJ-013.wrl` | EasyEDA / LCSC part library (C4991844), converted with [easyeda2kicad](https://github.com/uPesy/easyeda2kicad.py) | no licence stated |

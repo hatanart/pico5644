@@ -4,6 +4,13 @@
 	(generator_version "10.0")
 	(uuid "1a5347fb-e787-4e5a-bb53-d6f17ede803b")
 	(paper "A4")
+	(title_block
+		(title "pm5644pico: PM5644 test pattern generator")
+		(date "2026-12-05")
+		(rev "1")
+		(comment 1 "Licence: CERN-OHL-P v2")
+		(comment 2 "RCA jacks J1-J5: RCJ-01x, any colour (rev 1: yellow RCJ-014)")
+	)
 	(lib_symbols
 		(symbol "Device:C"
 			(pin_numbers
@@ -8779,7 +8786,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 258.19 85.09 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -12600,7 +12607,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 258.19 68.58 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -13255,7 +13262,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 258.19 54.61 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14852,7 +14859,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 258.19 100.33 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -15948,7 +15955,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 258.19 39.37 0)
 			(show_name no)
 			(do_not_autoplace no)

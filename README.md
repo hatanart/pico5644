@@ -140,7 +140,11 @@ SOURCE button while teletext is on.
 
 ## Hardware
 
-The KiCad project (schematic, PCB, production files) is in `pico5644/`.
+The KiCad project (schematic, PCB, production files) is in `pico5644/`. It needs **KiCad 10**; older
+versions cannot open the files.
+
+The RCA jacks J1–J5 are RCJ-01x: the same jack in different colours (rev 1 used yellow RCJ-014,
+LCSC C4991844). Order whichever colour is in stock.
 
 ### Pinout (Pico 2)
 

@@ -7,6 +7,13 @@
 		(legacy_teardrops no)
 	)
 	(paper "A4")
+	(title_block
+		(title "pm5644pico: PM5644 test pattern generator")
+		(date "2026-12-05")
+		(rev "1")
+		(comment 1 "Licence: CERN-OHL-P v2")
+		(comment 2 "RCA jacks J1-J5: RCJ-01x, any colour (rev 1: yellow RCJ-014)")
+	)
 	(layers
 		(0 "F.Cu" signal)
 		(2 "B.Cu" signal)
@@ -4597,7 +4604,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 0 9 0)
 			(layer "F.Fab")
 			(uuid "f9ebfb87-751a-47a8-a32e-625e77921d9b")
@@ -5146,7 +5153,7 @@
 			(uuid "40c21096-e02a-422a-99b1-c866de3de25c")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/CONN-TH_RCJ-013.wrl"
+		(model "${KIPRJMOD}/3dmodels/CONN-TH_RCJ-013.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -12071,7 +12078,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 0 9 0)
 			(layer "F.Fab")
 			(uuid "324a5d93-fbfb-42dc-8c47-879a1bb9248d")
@@ -12620,7 +12627,7 @@
 			(uuid "7b448b8f-c8fc-4486-887f-fb677a26d35a")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/CONN-TH_RCJ-013.wrl"
+		(model "${KIPRJMOD}/3dmodels/CONN-TH_RCJ-013.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -14205,7 +14212,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 0 9 0)
 			(layer "F.Fab")
 			(uuid "107b2ffa-5f45-48dd-88ac-53c8fc9adc82")
@@ -14754,7 +14761,7 @@
 			(uuid "7376fb6d-da19-4c00-9d66-b988aef855fd")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/CONN-TH_RCJ-013.wrl"
+		(model "${KIPRJMOD}/3dmodels/CONN-TH_RCJ-013.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -14781,7 +14788,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 0 9 0)
 			(layer "F.Fab")
 			(uuid "e1b904a6-b984-47ab-b006-6f361f0992d0")
@@ -15330,7 +15337,7 @@
 			(uuid "9b883100-4b29-467b-b771-01dc4fa0904f")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/CONN-TH_RCJ-013.wrl"
+		(model "${KIPRJMOD}/3dmodels/CONN-TH_RCJ-013.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -15357,7 +15364,7 @@
 				)
 			)
 		)
-		(property "Value" "RCJ-014"
+		(property "Value" "RCJ-01x"
 			(at 0 9 0)
 			(layer "F.Fab")
 			(uuid "f4257dad-e481-400a-a46d-a2ea9c0c2ea4")
@@ -15906,7 +15913,7 @@
 			(uuid "bc2d18a1-2d2b-457a-aa02-f4a795b5dd96")
 		)
 		(embedded_fonts no)
-		(model "${EASYEDA2KICAD}/easyeda2kicad.3dshapes/CONN-TH_RCJ-013.wrl"
+		(model "${KIPRJMOD}/3dmodels/CONN-TH_RCJ-013.wrl"
 			(offset
 				(xyz 0 0 0)
 			)
