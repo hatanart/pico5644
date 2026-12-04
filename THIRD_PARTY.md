@@ -65,7 +65,7 @@ dedication in `LICENSE` does not cover them:
 | FuBK pattern (PT8631 / PT5230) | ProTeleVision; [KarstenHervoeHansen/PTV](https://github.com/KarstenHervoeHansen/PTV) | no licence stated |
 | Teletext test page TEST25 | [mdfs.net](https://mdfs.net/System/Teletext/Samples/) | no licence stated |
 | PM8503 character set | "Aliased character set of the PM8503" by Inaxeon, Wikimedia Commons | CC0 |
-| RCA jack 3D model `pico5644/3dmodels/CONN-TH_RCJ-013.wrl` | EasyEDA / LCSC part library (C4991844), converted with [easyeda2kicad](https://github.com/uPesy/easyeda2kicad.py) | no licence stated |
+| RCA jack 3D model `hardware/3dmodels/CONN-TH_RCJ-013.wrl` | EasyEDA / LCSC part library (C4991844), converted with [easyeda2kicad](https://github.com/uPesy/easyeda2kicad.py) | no licence stated |
 
 The extra patterns and the picture page are ours: they come from our sister project
 [esp32-fubk](https://github.com/hatanart/esp32-fubk) and are CC0 like the rest of this firmware.

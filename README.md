@@ -140,7 +140,7 @@ SOURCE button while teletext is on.
 
 ## Hardware
 
-The KiCad project (schematic, PCB, production files) is in `pico5644/`. It needs **KiCad 10**; older
+The KiCad project (schematic, PCB, production files) is in `hardware/`. It needs **KiCad 10**; older
 versions cannot open the files.
 
 The RCA jacks J1–J5 are RCJ-01x: the same jack in different colours (rev 1 used yellow RCJ-014,
@@ -305,7 +305,7 @@ needs its own ID (for example a free PID from Raspberry Pi for RP2350 products,
 
 - **Firmware and tools** (`src/`, `tools/`, `CMakeLists.txt`): [CC0 1.0](LICENSE), public domain dedication.
   Use, change and sell them freely, no attribution needed.
-- **PCB** (`pico5644/`): [CERN-OHL-P v2](pico5644/LICENSE), permissive open hardware licence. Make, change
+- **PCB** (`hardware/`): [CERN-OHL-P v2](hardware/LICENSE), permissive open hardware licence. Make, change
   and sell boards freely; keep the licence notice with the design files.
 - **Not covered:** the third-party data listed above keeps its own terms, and the released firmware
   contains the Pico SDK (BSD-3-Clause) and TinyUSB (MIT). Their notices are in
