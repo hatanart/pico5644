@@ -1,0 +1,110 @@
+; BT.656 byte output: 8 data pins + 1 clock pin (side-set).
+; 5 PIO cycles per byte. At 135 MHz system clock this gives the 27 MHz BT.656 clock.
+; Data changes while the clock is low; the ADV7391 samples on the rising edge (?).
+
+.program bt656
+.side_set 1
+.wrap_target
+    out pins, 8    side 0 [1]   ; 2 cycles: put byte on bus, clock low
+    nop            side 1 [2]   ; 3 cycles: clock high
+.wrap
+
+; Sync outputs, locked to the BT.656 clock (5 PIO cycles = one 27 MHz tick). One DMA table feeds
+; two state machines in lock-step; each 32-bit word is one stretch of constant levels:
+;   bit 0 HSYNC (GP26), bit 1 VSYNC (GP27), bit 2 CSYNC TTL (GP28), bit 3 CSYNC SCART (GP11),
+;   1 = no sync; bits 4..31 = (length in ticks - 2).
+.program csync
+.wrap_target
+    out null, 3           ; 1 cycle
+    out pins, 1           ; 1 cycle: bit 3 -> GP11
+    out x, 28      [2]    ; 3 cycles -> 1 tick
+loop:
+    jmp x-- loop   [4]    ; 1 tick per pass, x+1 passes
+.wrap
+
+.program vgasync
+.wrap_target
+    out pins, 3    [1]    ; 2 cycles: bits 0..2 -> GP26..GP28
+    out null, 1           ; 1 cycle
+    out x, 28      [1]    ; 2 cycles -> 1 tick
+loop:
+    jmp x-- loop   [4]
+.wrap
+
+; Teletext bit sender for the ADV7391 in "bit request" mode (0xC9 bit 1 = 1).
+; The encoder pulses its request pin (SFL) once per bit; we answer with the next bit on its VSYNC pin.
+; 360 bits (one 45-byte packet) per teletext line. Before each packet we wait for ~2 us of no
+; requests, so a start in the middle of a line cannot leave the packets misaligned.
+; ISR is preloaded with 359 (bit count - 1) at init and never used for input.
+.program ttx
+idle:
+    set y, 31
+gap:
+    jmp pin idle           ; request active: not a line gap yet, start counting again
+    jmp y-- gap      [7]   ; 32 x 9 cycles ~ 2.1 us of quiet at 135 MHz
+    mov x, isr
+bit:
+    wait 1 pin 0           ; request edge (polarity can be flipped with GPIO input invert) (?)
+    out pins, 1
+    wait 0 pin 0
+    jmp x-- bit
+    jmp idle
+
+% c-sdk {
+#include "hardware/clocks.h"
+static inline void ttx_program_init(PIO pio, uint sm, uint offset, uint data_pin, uint req_pin) {
+    pio_sm_config c = ttx_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, data_pin, 1);
+    sm_config_set_in_pins(&c, req_pin);
+    sm_config_set_jmp_pin(&c, req_pin);
+    sm_config_set_out_shift(&c, true, true, 32);      // LSB first, as teletext is sent
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 1.0f);
+    pio_gpio_init(pio, data_pin);
+    pio_gpio_init(pio, req_pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_pin, 1, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, req_pin, 1, false);
+    pio_sm_init(pio, sm, offset, &c);
+    // preload ISR = 359, then empty the OSR so autopull starts with real data
+    pio_sm_put_blocking(pio, sm, 359);
+    pio_sm_exec(pio, sm, pio_encode_pull(false, true));
+    pio_sm_exec(pio, sm, pio_encode_mov(pio_isr, pio_osr));
+    pio_sm_exec(pio, sm, pio_encode_out(pio_null, 32));
+}
+
+static inline void csync_program_init(PIO pio, uint sm, uint offset, uint pin) {
+    pio_sm_config c = csync_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, pin, 1);
+    sm_config_set_out_shift(&c, true, true, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 1.0f);
+    pio_gpio_init(pio, pin);
+    pio_sm_set_pins_with_mask(pio, sm, 1u << pin, 1u << pin);   // idle high (no sync)
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, true);
+    pio_sm_init(pio, sm, offset, &c);
+}
+static inline void vgasync_program_init(PIO pio, uint sm, uint offset, uint pin0) {   // pin0..pin0+2
+    pio_sm_config c = vgasync_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, pin0, 3);
+    sm_config_set_out_shift(&c, true, true, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 1.0f);
+    for (uint i = 0; i < 3; i++) pio_gpio_init(pio, pin0 + i);
+    pio_sm_set_pins_with_mask(pio, sm, 7u << pin0, 7u << pin0);   // idle high (no sync)
+    pio_sm_set_consecutive_pindirs(pio, sm, pin0, 3, true);
+    pio_sm_init(pio, sm, offset, &c);
+}
+static inline void bt656_program_init(PIO pio, uint sm, uint offset, uint data_pin0, uint clk_pin) {
+    pio_sm_config c = bt656_program_get_default_config(offset);
+    sm_config_set_out_pins(&c, data_pin0, 8);
+    sm_config_set_sideset_pins(&c, clk_pin);
+    sm_config_set_out_shift(&c, true, true, 32);      // shift right = lowest byte first, autopull
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+    sm_config_set_clkdiv(&c, 1.0f);
+    for (uint i = 0; i < 8; i++) pio_gpio_init(pio, data_pin0 + i);
+    pio_gpio_init(pio, clk_pin);
+    pio_sm_set_consecutive_pindirs(pio, sm, data_pin0, 8, true);
+    pio_sm_set_consecutive_pindirs(pio, sm, clk_pin, 1, true);
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}

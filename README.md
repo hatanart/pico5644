@@ -1,0 +1,308 @@
+# pm5644pico
+
+A small analogue TV test pattern generator: a Raspberry Pi Pico 2 (RP2350) feeding an Analog Devices
+ADV7391 video encoder.
+
+It plays the original **Philips PM5644** colour circle, decoded from real EPROM dumps, and the German
+**FuBK** test card with anti-PAL, from original ProTeleVision pattern data, plus SMPTE bars and 14 more
+service patterns. It also runs a full **teletext service** from a USB drive (Teefax, Spark, your own
+pages), closed captions, WSS and CGMS-A, and a 1 kHz tone. Composite, S-video, YPbPr and RGB with CSYNC.
+
+> ❓ **Status:** runs on the rev 1 PCB. Patterns, field order, teletext, audio, the USB drive and the
+> clock are confirmed on hardware; several newer features are not yet. See [Status](#status).
+
+## Features
+
+| | 625 lines (SW3 OFF) | 525 lines (SW3 ON) |
+|---|---|---|
+| Test cards | PM5644 (G00 data), FuBK 4:3 with anti-PAL | PM5644 (M00 data), SMPTE EG-1 bars |
+| More patterns | crosshatch, dots, circles, colour bars, greyscale + PLUGE, colour fields, multiburst (with / without burst), overscan, window, non-interlaced 256-colour picture | same |
+| Colour systems | PAL, PAL-N | NTSC, NTSC-J, NTSC-4.43, PAL-M, PAL-60 |
+| Outputs | composite, S-video, YPbPr, RGB + CSYNC (DIP switches) | same |
+| Data | teletext (carousel from `.tti` files, subpages, Fastext, TOP, packet 8/30), WSS | closed captions CC1, CGMS-A |
+| Text in the cards | PM5644 boxes (8 + 12 characters), FuBK name box (13), Philips PM8503 font | PM5644 boxes |
+| Audio | 1 kHz sine, mono, locked to the video clock | same |
+
+The encoder oversamples 16 × and makes sync, burst and colour itself, so the analogue signal is cleaner
+than a DAC-driven generator: real sine-shaped subcarrier on a scope.
+
+## Using it
+
+### Controls
+
+| Control | Function |
+|---|---|
+| SW1 + SW2 | output: OFF/OFF composite, ON/OFF S-video, OFF/ON YPbPr, ON/ON RGB |
+| SW3 | OFF 625 lines (PAL), ON 525 lines (NTSC); switches live (a few black frames) |
+| SW4 | pattern at power-up: OFF PM5644, ON FuBK (625) / SMPTE bars (525); flipping it jumps there |
+| BOOTSEL (on the Pico) | next pattern |
+| Pico LED | on while the generator runs; blinks once (0.2 s off) when it has read a changed `SETTINGS.TXT`, also at power-up; blinks steadily while the encoder does not answer on I²C |
+
+`output=`, `standard=` and `start_pattern=` in `SETTINGS.TXT` replace SW1/SW2, SW3 and SW4 (at power-up);
+`off` leaves the switch in charge.
+
+### Patterns
+
+![All patterns](docs/patterns.png)
+
+*All patterns as rendered from the firmware's pattern data (ideal pictures, not photos of a TV). 2–16
+look the same in 625 and 525; they differ in black level, PLUGE levels and multiburst frequencies.*
+
+| # | Pattern |
+|---|---|
+| 0 | Philips PM5644 |
+| 1 | 625: FuBK. 525: SMPTE EG-1 bars |
+| 2 | Crosshatch, 16 × 12 square cells |
+| 3 | Dots at the crosshatch crossings |
+| 4 | Grey crosshatch with a large circle and four corner circles |
+| 5 | Full-field colour bars 100/0/75/0 |
+| 6 | 11 grey steps above PLUGE (PAL −2 % / +2 %, NTSC 3.5 / 11.5 IRE) and a white patch |
+| 7–10 | White, red, green, blue fields |
+| 11 | Black field |
+| 12 | Multiburst (PAL 0.5, 1, 2, 4, 4.8, 5.8 MHz; NTSC 0.5, 1.25, 2, 3, 3.58, 4.1 MHz) |
+| 13 | Overscan markers: picture edge, 5 % and 10 % safe areas, centre cross |
+| 14 | White window, half width and height |
+| 15 | Multiburst without colour burst |
+| 16 | 256-colour picture, 320 pixels wide, **non-interlaced**: 288p in 313-line fields (49.92 Hz) / 240p in 262-line fields. The line timing changes on the fly; the TV re-locks |
+
+Patterns 2–16 follow [esp32-fubk](https://github.com/hatanart/esp32-fubk), regenerated for 13.5 MHz.
+
+### USB drive
+
+Plug the Pico's USB into a computer: a 3 MB drive called **PICO5644** appears while the picture keeps
+running. No driver or software is needed; edit the files with any text editor.
+
+| File | What it does |
+|---|---|
+| `CLOCK.TXT` | `YYYY-MM-DD HH:MM:SS`, local time. Sets the clock for the teletext header, packet 8/30 and captions. Only a newly saved time sets it; after power-off the clock counts from 00:00:00 |
+| `SETTINGS.TXT` | the test card text and everything below; each option is explained in the file |
+| `*.tti` | teletext pages in the drive's root (vbit2 / wxTED / edit.tf format) |
+| `vbit.conf` | optional, as in vbit2: `header_template=`, `status_display=`, `initial_teletext_page=` (`PPP` or `PPP:SSSS` hex, the page TVs open first; default 100), `network_identification_code=` (4 hex digits, packet 8/30; default 0000). The template fills the 32 places of the header row, e.g. `header_template=TEEFAX   %%# %%a %d %%b` + Esc `C` (yellow) + `%H:%M:%S`. `%%#` page, `%%a` day, `%d` date, `%%b` month, `%H:%M:%S` clock. Without it: `PICO5644` |
+
+The files are read about 1.5 s after the computer stops writing. A deleted `CLOCK.TXT` or `SETTINGS.TXT`
+means defaults, and the file comes back at the next power-up. On Linux, run `sync` (or
+eject) after copying. Set the clock from a shell:
+
+```
+date '+%Y-%m-%d %H:%M:%S' > /media/$USER/PICO5644/CLOCK.TXT && sync
+```
+
+### SETTINGS.TXT
+
+Changes apply when the file is saved. A missing line, a misspelt name or an unknown value keeps the default.
+
+| Setting | Values |
+|---|---|
+| `text_upper`, `text_lower`, `text_fubk` | text in the PM5644 upper box (8 characters), lower box (12) and FuBK name box (13), centred automatically; empty = empty box. Characters: `A-Z 0-9 ' % & ( ) + , - . :` and `Ä Ö Ü Ø Æ À Á Â É È Ê Î Ï Ô Û Ñ ß`. In FuBK a space in the middle place lets the centre line show through (`YLE TV1`) |
+| `rgb_sync` | `on` / `off`: sync on R, G and B (for monitors that sync on green; SCART: use CSYNC) |
+| `audio`, `audio_level` | `on` / `off`, 0–100 % |
+| `teletext`, `captions` | `on` / `off` |
+| `teletext_mode` | `serial` (default, as Ceefax: page after page through all magazines) or `parallel` (all magazines interleaved, each in proportion to its size) |
+| `station` | name in teletext packet 8/30; many TVs show it as the channel name |
+| `output` | `off` = SW1/SW2 decide; `composite`, `s-video`, `component`, `rgb` (or 0–3) |
+| `standard` | `off` = SW3 decides (PAL / NTSC); 625 lines: `pal`, `pal-n`; 525 lines: `ntsc`, `ntsc-443`, `pal-m`, `pal-60`, `ntsc-j` (NTSC with black at 0 IRE, no 7.5 IRE setup, as in Japan). Switches live, like SW3 |
+| `standard=all` | standards tour: the PM5644 card goes through PAL, PAL-N, NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60; the upper box shows `625-50` / `525-60`, the lower one the colour system. BOOTSEL (instead of the next pattern) moves on, or `standard_cycle` |
+| `standard_cycle` | seconds per standard in the tour, 1–3600; `0` = only with BOOTSEL |
+| `start_pattern` | `off` = SW4 decides; 0–16 |
+| `wss` | 625 widescreen signalling: `off`, `4:3`, `14:9-letterbox`, `14:9-letterbox-top`, `16:9-letterbox`, `16:9-letterbox-top`, `>16:9-letterbox`, `14:9-full`, `16:9-full` |
+| `wss_film`, `wss_colour_plus`, `wss_helper`, `wss_teletext_subtitles`, `wss_surround`, `wss_copyright`, `wss_copy_restricted` | WSS flags, `on` / `off` |
+| `wss_open_subtitles` | `off`, `inside`, `outside` |
+| `cgms`, `cgms_aspect` | 525 CGMS-A: `off`, `copy-free`, `copy-once`, `copy-no-more`, `copy-never`; `4:3` / `16:9` |
+| `subcarrier_ppm`, `subcarrier_phase` | fine tuning: −500…500 ppm, degrees |
+| `chroma_delay` | 0, 4 or 8 clocks |
+| `h_shift` | moves the picture −16…16 samples (steps of 2, + = right) |
+| `hsync_polarity`, `vsync_polarity`, `csync_ttl_polarity` | `negative` (low = sync) / `positive` for the 3.3 V sync outputs on GP26–GP28 |
+| `output_gain` | output level trim, −7.5…+7.5 % (all outputs) |
+| `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y `on` / `off` |
+| `adv_regs` | expert: ADV7391 register overrides, e.g. `0x84\|0x40, 0x82&0xFD, 0x89=0x04` (set `=`, OR `\|`, AND `&`). They stay in force through DIP changes and pattern switches |
+
+### Teletext
+
+- Copy `.tti` files to the drive's root, for example Teefax (~400 pages,
+  2.7 MB, fits) or [Spark](https://github.com/spark-teletext/spark-teletext). Without any, a
+  built-in test page (P100, TEST25) is sent.
+- Pages are sent **straight from the files**: save one page and it is on air within about 2 s, while the
+  others keep going. While the computer writes, only empty xFF headers go out, so TVs keep the last
+  complete page.
+- Supported: subpages (`PN`, rotation by `CT` seconds or cycles), Fastext links (`FL` → packet X/27/0,
+  sent right after the header), enhancement packets (`OL,26/27/28`), hex page numbers, page status (`PS`).
+- Serial mode by default, as Ceefax: pages go out one after another through all magazines, so a TV searching
+  for a page shows the counter running through every page number and its clock never stalls.
+  `teletext_mode=parallel` interleaves the magazines instead (each magazine's counter keeps rolling).
+- Also sent: the header with page number, date and clock (`vbit.conf` template supported), packet 8/30 (initial page, date, time,
+  station name) once a second, and TOP tables (BTT 1F0, AIT 1F2 with titles from `DE` lines).
+- Bandwidth: 16 lines per field (800 packets/s, 288p: 12 lines). Teefax cycles in about 12 s.
+- Limits: 2048 pages, 128 subpages per file, files in the root only.
+
+Note: some TVs start teletext in List mode (an "L" on screen), where the coloured buttons go to the
+TV's own page list. Switch the TV to FLOF (Fastext) mode; on an older Samsung plasma it is under the
+SOURCE button while teletext is on.
+
+## Hardware
+
+The KiCad project (schematic, PCB, production files) is in `pico5644/`.
+
+### Pinout (Pico 2)
+
+| Pico pin | GPIO | Signal | Connects to |
+|---|---|---|---|
+| 1, 2, 4, 5, 6, 7, 9, 10 | GP0–GP7 | pixel data P0–P7 | ADV7391 P0–P7 |
+| 11 | GP8 | 27 MHz clock | ADV7391 CLKIN (33 Ω series) |
+| 12 | GP9 | teletext data | ADV7391 VSYNC |
+| 14 | GP10 | teletext request (input) | ADV7391 SFL |
+| 15 | GP11 | CSYNC, low = sync | 680 Ω → SCART pin 20 |
+| 16 | GP12 | audio, mono (PWM) | RC filter → jack |
+| 17 | GP13 | free | not connected |
+| 19, 20 | GP14, GP15 | I²C SDA, SCL | ADV7391, 4.7 kΩ pull-ups |
+| 21 | GP16 | reset (active low) | ADV7391 RESET |
+| 22, 24, 25, 26 | GP17–GP20 | DIP switches 1–4 | switch to GND (internal pull-ups) |
+| 27 | GP21 | HSYNC (spare, not driven) | ADV7391 HSYNC |
+| 31 | GP26 | HSYNC, 3.3 V (one 4.7 µs pulse per line) | VGA pin 13 via 47–100 Ω |
+| 32 | GP27 | VSYNC, 3.3 V (low over the field sync) | VGA pin 14 via 47–100 Ω |
+| 34 | GP28 | composite sync, 3.3 V TTL level | VGA pin 13 (composite-sync monitors) or other TTL sync inputs |
+
+ADV7391: ALSB to GND (I²C 0x2A, the firmware also tries 0x2B). VDD and PVDD 1.8 V, VAA and VDD_IO 3.3 V,
+RSET 510 Ω (full drive into 37.5 Ω: 75 Ω at the DAC and 75 Ω in the TV).
+
+| Output mode | J1 (DAC 1) | J2 (DAC 2) | J3 (DAC 3) |
+|---|---|---|---|
+| Composite | CVBS | | |
+| S-video | | Y | C |
+| YPbPr | Y | Pb | Pr |
+| RGB | G | B | R |
+
+RGB carries no sync unless `rgb_sync=on`: use CSYNC on J4 (SCART level), or the 3.3 V syncs on
+GP26–GP28 for VGA-connector monitors that take 15 kHz (for example monitors patched with
+[rtd-15khz-patch](https://github.com/hatanart/rtd-15khz-patch)): R, G, B to VGA pins 1, 2, 3, and either
+HSYNC + VSYNC to pins 13 + 14 or composite sync to pin 13. All sync outputs share one table, so they stay
+locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RGB also needs pin 16 (RGB select,
+1–3 V) and pin 8 (AV switching).
+
+### Analog parts
+
+- **Audio (mono):** GP12 → 2.2 kΩ → 10 nF to GND → 2.2 kΩ → 10 nF to GND → 10 µF → jack, 10 kΩ
+  to GND at the jack.
+- **CSYNC:** 680 Ω in series into the TV's 75 Ω gives about 0.3 V.
+- **Grounding:** output jacks on the analogue ground; keep the 27 MHz bus away from the DAC outputs.
+
+## How it works
+
+- The RP2350 runs at 135 MHz (5 × 27 MHz). A PIO state machine sends 8-bit ITU-R BT.656 (Cb Y Cr Y with
+  EAV/SAV codes) at 27 MHz; the ADV7391 runs in slave mode 0 and takes its timing from EAV/SAV.
+- Lines are built one at a time into two DMA ping-pong buffers by an interrupt that runs **entirely from
+  RAM**: patterns are copied from flash into a 405 KB SRAM pool when selected, so flash can be written
+  (USB drive) while the video runs.
+- Patterns are stored compactly: unique 48-byte blocks (24 samples), unique rows of 30 block numbers and
+  a row map per frame line. The picture is stored as 256-colour pixels and expanded when selected.
+- CSYNC (PIO + DMA run-length table), teletext (PIO in the encoder's bit-request mode, DMA ring refilled
+  once per frame) and audio (PWM + DMA) need no CPU time.
+- The USB drive is a FAT16 disk in flash (TinyUSB mass storage). Free space is erased at power-up and the
+  FAT / directory blocks are cached in RAM during copies, so copying causes very few flash erases.
+
+### Flash layout (4 MB)
+
+| Offset | Size | Contents |
+|---|---|---|
+| 0x000000 | < 768 KB | firmware (about 680 KB) |
+| 0x0C0000 | 2 × 64 KB | teletext index (two copies, the new one is written while the old one is on air) |
+| 0x0E0000 | 3.125 MB | USB drive (FAT16, 2048 root entries) |
+
+## Building
+
+You need the Pico SDK (2.x) and an ARM GCC toolchain.
+
+```
+export PICO_SDK_PATH=/path/to/pico-sdk
+cmake -S . -B build -G "Unix Makefiles"      # or -G Ninja
+cmake --build build -j
+```
+
+Copy `build/pm5644pico.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
+prebuilt `pm5644pico.uf2` is in the repository. Flashing new firmware keeps the drive's files.
+
+Build-time settings in `src/main.c`: `CSYNC_DELAY` (CSYNC timing in 37 ns steps; default 82, scoped on rev 1; the datasheet
+pipeline delay for RGB / component is 84),
+`TTX_REQ_INVERT`, `AUDIO_LEVEL` (default level).
+
+### Generated data
+
+All data headers are in `src/`; the scripts in `tools/` (Python 3 with numpy, scipy, Pillow) make them:
+
+| Script | Makes | From |
+|---|---|---|
+| `make_pattern.py` | `pattern_data.h` | PM5644 EPROM dumps ([PTV_Preservation](https://github.com/inaxeon/PTV_Preservation)) |
+| `make_fubk.py` | `fubk_data.h` | PT8631 FuBK data ([KarstenHervoeHansen/PTV](https://github.com/KarstenHervoeHansen/PTV)), `tools/fubk_src/` |
+| `make_blocks.py` | `card_blocks.h` | `pattern_data.h`, `fubk_data.h`: the block format the firmware uses |
+| `make_text.py` | `text_data.h` | PM8503 font (`tools/pm8503_charset.png`) and the text box positions measured in the card data |
+| `make_extra.py` | `extra_patterns.h` | patterns 2–15 |
+| `make_picture.py` | `picture_data.h` | `tools/picture.png` |
+| `make_ttx_pages.py` | `ttx_pages.h` | the built-in teletext page (`tools/TEST25`); also converts a `.tti` folder for checking |
+| `render_pattern.py` | `docs/patterns.png` | the headers above, as the firmware builds the lines (card text included) |
+
+```
+python3 tools/make_blocks.py src src/card_blocks.h
+python3 tools/make_text.py src src/text_data.h
+python3 tools/make_extra.py src/extra_patterns.h
+python3 tools/make_picture.py tools/picture.png src/picture_data.h
+python3 tools/make_ttx_pages.py src/ttx_pages.h tools/TEST25
+python3 tools/render_pattern.py src docs/patterns.png
+```
+
+## Status
+
+Confirmed on the rev 1 PCB:
+
+- ✅ encoder at 0x2A with the datasheet-checked register values; PM5644 PAL/NTSC, FuBK, SMPTE bars
+- ✅ field order (625: field 1 on top, 525: field 2 on top)
+- ✅ text in the PM5644 and FuBK boxes
+- ✅ extra patterns and the non-interlaced picture
+- ✅ teletext: built-in page, Spark and Teefax from the USB drive, header clock, subpages (on two different TVs)
+- ✅ packet 8/30 (a Samsung TV shows the station name)
+- ✅ Fastext (X/27/0): coloured buttons follow the page links, the Teefax Bamboozle quiz plays (two TVs)
+- ✅ USB drive, `CLOCK.TXT`, copying while the video runs
+- ✅ audio
+- ✅ composite, S-video, YPbPr and RGB outputs; `rgb_sync=on` puts sync on R, G and B (each one alone shows a picture on a composite input)
+- ✅ live PAL / NTSC switch with SW3 (no restart, the USB drive stays connected)
+- ✅ teletext serial mode (page counter runs up from 100, as on Ceefax)
+- ✅ WSS: a Samsung plasma follows the aspect ratio (with `wss=off` it keeps the last one until the source changes)
+- ✅ standards tour (`standard=all`); on a Samsung plasma NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60 all show colour (PAL-N flickers: the set does not support it)
+- ✅ `adv_regs` overrides (`0x84|0x40` shows the encoder's own colour bars)
+- ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
+
+Not yet verified on hardware:
+
+- ❓ switching to / from the picture page without a restart
+- ❓ PAL-N on a decoder that supports it (burst scoped at 3.5822 MHz, as it should be; none of four test displays decodes PAL-N); subcarrier trim / phase, chroma delay, `h_shift`
+- ❓ WSS flags, CGMS-A (the CGMS-A copy bits' order in particular)
+- ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
+- ❓ closed caption byte order (needs a CC-capable NTSC TV or decoder)
+- ❓ rare thin line of missing colour while a big copy writes flash (much reduced by forcing the Pico 2's buck converter into PWM mode, GP23 high: a supply / clock effect)
+- ❓ exact PM5644 position compared with the original generator, anti-PAL phase, 3.5 IRE PLUGE step
+
+## USB ID
+
+The firmware uses the pid.codes **test** ID 1209:0001, which is for development only. A released version
+needs its own ID (for example a free PID from Raspberry Pi for RP2350 products,
+[raspberrypi/usb-pid](https://github.com/raspberrypi/usb-pid)); it is set in `src/drive.c`.
+
+## Credits and third-party data
+
+- PM5644 EPROM dumps and schematics: Matt Millman, [PTV_Preservation](https://github.com/inaxeon/PTV_Preservation)
+- FuBK pattern data (PT8631 / PT5230): [KarstenHervoeHansen/PTV](https://github.com/KarstenHervoeHansen/PTV)
+- PM8503 character set: "Aliased character set of the PM8503" by Inaxeon, Wikimedia Commons (CC0)
+- Extra patterns and the picture (AI-generated, CC0): [esp32-fubk](https://github.com/hatanart/esp32-fubk)
+- Teletext test page TEST25: [mdfs.net](https://mdfs.net/System/Teletext/Samples/)
+- Teletext formats: [vbit2](https://github.com/peterkvt80/vbit2) (`.tti`, `vbit.conf`); ETS 300 706; TOP layout as decoded by [zvbi](https://github.com/zapping-vbi/zvbi)
+- ADV7391: Analog Devices ADV7390/ADV7391/ADV7392/ADV7393 datasheet, Rev. J
+- The original test patterns are by Philips and ProTeleVision. Teletext page sets (Teefax, Spark) belong
+  to their authors and are not part of this repository's firmware.
+
+## Licence
+
+- **Firmware and tools** (`src/`, `tools/`, `CMakeLists.txt`): [CC0 1.0](LICENSE), public domain dedication.
+  Use, change and sell them freely, no attribution needed.
+- **PCB** (`pico5644/`): [CERN-OHL-P v2](pico5644/LICENSE), permissive open hardware licence. Make, change
+  and sell boards freely; keep the licence notice with the design files.
+- **Not covered:** the third-party data listed above keeps its own terms, and the released firmware
+  contains the Pico SDK (BSD-3-Clause) and TinyUSB (MIT). Their notices are in
+  [THIRD_PARTY.md](THIRD_PARTY.md), which goes with every release.

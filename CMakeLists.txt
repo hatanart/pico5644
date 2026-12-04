@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.13)
+set(PICO_BOARD pico2)
+include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+project(pm5644pico C CXX ASM)
+pico_sdk_init()
+
+add_executable(pm5644pico src/main.c src/drive.c src/ttxc.c)
+target_include_directories(pm5644pico PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
+pico_generate_pio_header(pm5644pico ${CMAKE_CURRENT_LIST_DIR}/src/bt656.pio)
+target_link_libraries(pm5644pico pico_stdlib hardware_pio hardware_dma hardware_i2c hardware_pwm hardware_watchdog hardware_flash tinyusb_device)
+pico_add_extra_outputs(pm5644pico)
