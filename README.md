@@ -307,9 +307,11 @@ Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison wit
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
 - ❓ closed caption byte order (needs a CC-capable NTSC TV or decoder)
 - ❓ rare thin line of missing colour while a big copy writes flash (much reduced by forcing the Pico 2's buck converter into PWM mode, GP23 high: a supply / clock effect)
-- ❓ exact PM5644 position compared with the original generator (PAL is centred on the frame and matches the manual's
-  specifications: 14 grid lines, circle 88 % of the picture height, centre cross lines in reverse field order), anti-PAL
-  phase, 3.5 IRE PLUGE step
+- ❓ PM5644 position compared with a real generator's output. The line order is taken from the PM5644's own control
+  code (an 8051 program in the control EPROM, which plays the line tables): the black half lines and the blanking
+  lines fall where that code puts them. PAL is centred on the frame and matches the manual's specifications (14 grid
+  lines, circle 88 % of the picture height, centre cross lines in reverse field order); NTSC sits half a line low, as the
+  original. Also not compared: anti-PAL phase, 3.5 IRE PLUGE step
 
 ## USB ID
 

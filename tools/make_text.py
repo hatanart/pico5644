@@ -59,18 +59,13 @@ def pm5644_luma(p):
     edge = arr(p + '_edge').reshape(-1, el + er)
     lc, le = arr(p + '_line_centre').reshape(2, nrec), arr(p + '_line_edge').reshape(2, nrec)
     rows = []
-    for y in range(2 * nrec):
-        t, r = y & 1, y >> 1
+    for y in range(2 * nrec):                    # 525: field 2 (table 1) on the even rows
+        t, r = (y & 1) ^ (p == 'ntsc'), y >> 1
         e = edge[le[t, r]]
         line = np.concatenate([np.tile([128, 16], pl // 2), e[:el], centre[lc[t, r]], e[el:], np.tile([128, 16], pr // 2)])
         assert len(line) == 1440
         rows.append(line[1::2])
-    rows = np.array(rows)
-    if p == 'ntsc':                                   # as make_blocks.ntsc_as_esp32: one row lower,
-        out = np.full_like(rows, 16)                  # frame rows 3..482 only
-        out[3:483] = rows[2:482]
-        rows = out
-    return rows
+    return np.array(rows)
 
 
 def fubk_luma():
