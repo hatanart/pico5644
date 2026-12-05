@@ -162,6 +162,9 @@ versions cannot open the files. The schematic as a PDF: [hardware/pico5644-schem
 The RCA jacks J1–J5 are RCJ-01x: the same jack in different colours (rev 1 used yellow RCJ-014,
 LCSC C4991844). Order whichever colour is in stock.
 
+The ADV7391 (LCSC C662283) is marked "Not Recommended for New Designs" by Analog Devices: still in
+production, but there is no drop-in successor, so stock may get thinner over the years.
+
 ### Pinout (Pico 2)
 
 | Pico pin | GPIO | Signal | Connects to |
