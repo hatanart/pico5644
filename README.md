@@ -202,6 +202,9 @@ locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RG
   to GND at the jack.
 - **CSYNC:** 680 Ω in series into the TV's 75 Ω gives about 0.3 V.
 - **Grounding:** output jacks on the analogue ground; keep the 27 MHz bus away from the DAC outputs.
+- **Heat:** measured with a thermal camera in a 23 °C room while driving component video (all three DAC
+  outputs loaded): the ADV7391 and the 1.8 V regulator U2 (5 V → 1.8 V) at about 59 °C, nothing hotter.
+  Within ratings; leave some ventilation in a closed case. Rev 2 idea: feed U2 from 3.3 V to halve its heat.
 
 ## How it works
 
