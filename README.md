@@ -205,6 +205,11 @@ locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RG
 - **Heat:** measured with a thermal camera in a 23 °C room while driving component video (all three DAC
   outputs loaded): the ADV7391 and the 1.8 V regulator U2 (5 V → 1.8 V) at about 59 °C, nothing hotter.
   Within ratings; leave some ventilation in a closed case. Rev 2 idea: feed U2 from 3.3 V to halve its heat.
+- **ESD:** the three video DAC outputs go straight from the ADV7391 to the jacks (only the 75 Ω to ground at
+  the pin), so they rely on the encoder's internal ESD diodes; RCA plugs often touch the centre pin before the
+  shield. Touch the shell first when plugging in. Rev 2 idea: a low-capacitance ESD diode array (< 1 pF per
+  line) from each video line to analogue ground at the jacks. C-SYNC (680 Ω) and audio (2.2 kΩ) are
+  already behind resistors.
 
 ## How it works
 
