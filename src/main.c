@@ -1521,7 +1521,7 @@ static int pick(const char *v, const char *const *names, int n, int def) {
     return def;
 }
 
-// adv_regs=0x84|0x40, 0x82&0xFD, 0x89=0x04 (hex or decimal): set / OR / AND per register
+// adv_regs=0x84|0x40, 0x84|0x10, 0x89|0x01 (hex or decimal): set (=) / OR (|) / AND (&) per register
 static void parse_adv_regs(const char *v) {
     while (*v) {
         while (*v == ' ' || *v == ',') v++;

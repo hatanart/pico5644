@@ -126,7 +126,7 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `hsync_polarity`, `vsync_polarity`, `csync_ttl_polarity` | `negative` (low = sync) / `positive` for the 3.3 V sync outputs on GP26–GP28 |
 | `output_gain` | output level trim, −7.5…+7.5 % (all outputs) |
 | `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y `on` / `off` |
-| `adv_regs` | expert: ADV7391 register overrides, e.g. `0x84\|0x40, 0x82&0xFD, 0x89=0x04` (set `=`, OR `\|`, AND `&`). They stay in force through DIP changes and pattern switches |
+| `adv_regs` | expert: ADV7391 register overrides, comma separated: `reg=value` sets, `reg\|bits` sets bits, `reg&mask` keeps only the mask's bits. Examples: `0x84\|0x40` the encoder's own colour bars, `0x84\|0x10` chroma off (black and white), `0x84\|0x20` burst off, `0x89\|0x01` undershoot limiter at −11 IRE. They stay in force through DIP changes and pattern switches; see the ADV7391 datasheet and leave reserved bits alone |
 
 ### Teletext
 
