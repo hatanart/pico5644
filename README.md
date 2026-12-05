@@ -8,6 +8,11 @@ It plays the original **Philips PM5644** colour circle, decoded from real EPROM 
 service patterns. It also runs a full **teletext service** from a USB drive (Teefax, Spark, your own
 pages), closed captions, WSS and CGMS-A, and a 1 kHz tone. Composite, S-video, YPbPr and RGB with CSYNC.
 
+![The rev 1 board](docs/board.jpg)
+
+*The rev 1 board as assembled by PCBWay: Pico 2, ADV7391 (U1), DIP switches for output and
+standard, RCA jacks for video, C-SYNC and audio.*
+
 > ❓ **Status:** runs on the rev 1 PCB. Patterns, field order, teletext, audio, the USB drive and the
 > clock are confirmed on hardware; several newer features are not yet. See [Status](#status).
 
@@ -118,6 +123,10 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `adv_regs` | expert: ADV7391 register overrides, e.g. `0x84\|0x40, 0x82&0xFD, 0x89=0x04` (set `=`, OR `\|`, AND `&`). They stay in force through DIP changes and pattern switches |
 
 ### Teletext
+
+![Teletext on a Samsung plasma](docs/teletext.jpg)
+
+*Teefax page 150 from the USB drive on a Samsung plasma TV, with the PICO5644 header and clock.*
 
 - Copy `.tti` files to the drive's root, for example Teefax (~400 pages,
   2.7 MB, fits) or [Spark](https://github.com/spark-teletext/spark-teletext). Without any, a
