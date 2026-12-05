@@ -77,6 +77,144 @@ look the same in 625 and 525; they differ in black level, PLUGE levels and multi
 
 Patterns 2–16 follow [esp32-fubk](https://github.com/hatanart/esp32-fubk), regenerated for 13.5 MHz.
 
+### What you should see
+
+Set up a CRT in this order: brightness and contrast first (patterns 6 and 11), then colour
+(0, 1 and 5), then geometry, convergence and focus (2, 3 and 4). Let the set warm up for
+15–30 minutes before fine adjustments. Scalers and flat screens usually have no knobs. For them,
+the patterns show what the device does with the signal.
+
+**0 – PM5644**
+- The Philips colour circle. The grid and the black and white blocks around the edge show
+  geometry and how much the TV crops; the circle must be round.
+- Inside the circle, from the top: a black box (smearing or reflections show to its right), a row
+  of black and white blocks, colour bars, a line with the centre cross, gratings from coarse to
+  fine (sharpness), a greyscale, and a yellow / red strip at the bottom.
+- The coloured bars at the left and right show colour at the picture edges.
+- 625 lines is the pattern of the G00 unit (PAL-G), 525 lines that of the M00 unit.
+
+**1 – FuBK (625 lines)**
+- The big circle is round, and the grid squares are equal.
+- The gratings in the middle (1, 2 and 3 MHz) look like even vertical lines, not grey. The finest
+  one shows the set's sharpness.
+- The colour bars at the top have clean edges and no colour fringes around the grey areas.
+- **Anti-PAL boxes** (the two boxes at the lower right, next to the colour ramps): their colour
+  flips from line to line, against the PAL scheme. A TV with a PAL delay line averages that away
+  and shows them calm and nearly grey (grey on a Samsung plasma, almost grey on a Panasonic CRT).
+  A simple PAL decoder without one, and many scalers, show strong colour or horizontal stripes.
+  On component (YPbPr) there is no PAL decoding, so the stripes always show. None of this is a
+  fault: it tells you which kind of decoder the device has.
+
+**1 – SMPTE bars (525 lines)**
+- Top: 75 % bars, in the order white, yellow, cyan, green, magenta, red, blue.
+- Middle: a thin row of "castellations" with the bars in reverse order.
+- Bottom: −I, white, +Q and black, then PLUGE at the bottom right.
+- **Colour and tint:** if the set has a blue-only mode (or you look through a blue filter), adjust
+  colour and tint until each blue bar matches the castellation just below it.
+
+**6 – Greyscale and PLUGE**
+
+```
+ +----+----+----+----+----+----+----+----+----+----+----+
+ | 0% |10% |20% |    ...                     |90% |100%|   11 grey steps
+ |    |    |    |                            |    |    |
+ +------+------+------+------+------+------+------------+
+ |black | dark |black |bright|black |white |   black    |   PLUGE band
+ |      | bar  |      | bar  |      |patch |            |
+ +------+------+------+------+------+------+------------+
+          PAL  -2 %     +2 %
+          NTSC 3.5 IRE  11.5 IRE   (black is 7.5 IRE)
+```
+
+- **Brightness:** the dark bar is "blacker than black", the bright bar is just above black. Turn
+  brightness up until you see both bars, then down until the **dark bar just disappears** into
+  the black while the **bright bar stays faintly visible**. That is correct black level.
+- **Contrast:** set it so the white patch and the 100 % step are bright but don't bloom (grow or
+  go soft at the edges). All 11 grey steps should be distinct, including 0 % vs 10 % and 90 % vs
+  100 %.
+- **Greyscale tracking:** every step should be the same neutral grey. A coloured tint only in the
+  dark steps points to the cut-off (bias) settings, and only in the bright steps to the drive
+  (gain) settings.
+- **On a scaler or flat screen:** most clip everything below black, so the dark bar never shows,
+  which is normal. In NTSC many devices expect black at 0 IRE (Japan) instead of 7.5 IRE (USA).
+  Then the black areas look dark grey and both bars show easily.
+- **The PAL bars are faint on purpose:** ±2 % is 14 mV. The NTSC bars are twice as far from black
+  (±4 IRE).
+
+**2 – Crosshatch**
+- All lines straight, and every cell the same size and square. Smaller cells at one side mean
+  linearity is off.
+- The centre cross (the middle vertical and horizontal line) sits in the middle of the tube.
+- The outermost lines are the edge of the picture. On a CRT, they normally fall just outside the
+  visible area (overscan).
+- **Convergence:** the lines are pure white. Red, green or blue fringes beside a line mean the
+  three beams don't meet there.
+
+**3 – Dots**
+- **Focus:** small, round, sharp dots, equally sharp in the centre and the corners.
+- **Static convergence:** each dot is white in the centre of the screen, not three coloured dots
+  side by side.
+
+**4 – Circles**
+- The large circle is round, not oval. If it is oval, the width or height is off.
+- The four corner circles are round and all the same size; if not, linearity at the edges is off.
+
+**5 – Colour bars 100/0/75/0**
+- Order: white, yellow, cyan, green, magenta, red, blue, black.
+- Turn colour down to zero: you should see an even staircase from bright to dark.
+- In blue-only mode: cyan, magenta and blue look equally bright (white is brighter, because it is
+  100 %). If they differ, adjust colour (saturation) and tint.
+
+**7–10 – White, red, green and blue fields**
+- **Purity:** each field is one even colour all over. Coloured blotches, usually near the corners,
+  mean the tube needs degaussing or purity adjustment.
+- **White:** the same neutral white everywhere, with no tint towards one side.
+
+**11 – Black field**
+- At correct brightness, the screen is black with no visible raster.
+- Look for hum bars (slow-moving dark or light bands), retrace lines, and a glow at the edges.
+
+**12 – Multiburst**
+- Left: a white reference flag. Then six bursts of vertical stripes, from coarse to fine
+  (PAL: 0.5, 1, 2, 4, 4.8, 5.8 MHz).
+- **Sharpness:** with ideal bandwidth all bursts have the same contrast. The finer ones fade first.
+  How far they stay visible shows the set's bandwidth.
+- **Luma/chroma separation:** on composite, the bursts near the colour subcarrier (PAL 4 and
+  4.8 MHz, NTSC 3 and 3.58 MHz) turn into colour patterns (cross-colour), more on simple
+  decoders, less with a comb filter. Switching a scaler between its composite modes shows the
+  difference clearly.
+
+**13 – Overscan and safe areas**
+- **White outline:** the edge of the active picture. A CRT normally hides it slightly.
+- **75 % grey outline (5 % in):** "action safe". It should be visible on all four sides.
+- **50 % grey outline (10 % in):** "title safe". It should always be well inside the screen.
+- The small centre cross shows whether the picture is centred.
+
+**14 – White window**
+- The box keeps the same size and position when you switch to it from the black field. If the
+  picture grows or breathes, the high-voltage regulation is weak.
+- The edges are sharp. Smears or ghosts to the right of the box point to the video amplifier or
+  to reflections in a long cable.
+
+**15 – Multiburst without colour burst**
+- The same picture as 12, but no line carries a colour burst. Most TVs then switch their colour
+  decoder off and treat the signal as black and white; many also drop the notch filter at the
+  colour subcarrier.
+- Compare with 12: the fine bursts are often sharper here and show no colour patterns. That shows
+  how much the set's luma/chroma separation costs in sharpness.
+
+**16 – Non-interlaced 256-colour picture**
+- Every field is the same, with whole lines only (312-line fields in 625, 261 in 525), so the two
+  fields land on the same lines instead of between each other. Game consoles and home computers
+  send this; a CRT shows it with visible gaps between the lines.
+- Many digital displays and scalers handle it badly: they treat it as interlaced and flicker or
+  "bob" by a line, take a while to lock, show it softer, or don't show it at all. Switching to it
+  from the test card shows how quickly a display follows.
+- The picture is `tools/picture.png` (any 4:3 image), 320 pixels wide like a home computer's. Fine
+  colourful detail (palm leaves, waves) shows composite artifacts, more in 525 lines.
+- If it sits too high or low on your display, `picture_v_shift_pal` / `picture_v_shift_ntsc` move it.
+
+
 ### USB drive
 
 Plug the Pico's USB into a computer: a 3 MB drive called **PICO5644** appears while the picture keeps
@@ -314,6 +452,7 @@ Confirmed on the rev 1 PCB:
 - ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
 - ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
 - ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low, black half lines): checked on a TV
+- ✅ FuBK anti-PAL boxes: grey on a Samsung plasma, almost grey on a Panasonic CRT (PAL delay line decoders); stripes on a scaler and on component, as expected
 - ✅ `BOOTSEL.TXT` firmware update and `VERSION.TXT`; text edges without encoder ringing (scoped)
 - ✅ USB serial number from the chip ID (`lsusb`: 16 hex digits, the same as the boot ROM's), the drive mounts as PICO5644
 
