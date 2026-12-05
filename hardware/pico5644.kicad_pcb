@@ -8,11 +8,13 @@
 	)
 	(paper "A4")
 	(title_block
-		(title "pm5644pico: PM5644 test pattern generator")
+		(title "pico5644: PM5644 test pattern generator")
 		(date "2026-12-05")
 		(rev "1")
+		(company "hatanart")
 		(comment 1 "Licence: CERN-OHL-P v2")
 		(comment 2 "RCA jacks J1-J5: RCJ-01x, any colour (rev 1: yellow RCJ-014)")
+		(comment 3 "https://github.com/hatanart/pico5644")
 	)
 	(layers
 		(0 "F.Cu" signal)

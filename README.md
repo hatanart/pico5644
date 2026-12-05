@@ -1,4 +1,4 @@
-# pm5644pico
+# pico5644
 
 A small analogue TV test pattern generator: a Raspberry Pi Pico 2 (RP2350) feeding an Analog Devices
 ADV7391 video encoder.
@@ -155,7 +155,7 @@ SOURCE button while teletext is on.
 ## Hardware
 
 The KiCad project (schematic, PCB, production files) is in `hardware/`. It needs **KiCad 10**; older
-versions cannot open the files.
+versions cannot open the files. The schematic as a PDF: [hardware/pico5644-schematic.pdf](hardware/pico5644-schematic.pdf).
 
 The RCA jacks J1–J5 are RCJ-01x: the same jack in different colours (rev 1 used yellow RCJ-014,
 LCSC C4991844). Order whichever colour is in stock.
@@ -235,7 +235,7 @@ cmake -S . -B build -G "Unix Makefiles"      # or -G Ninja
 cmake --build build -j
 ```
 
-Copy `build/pm5644pico.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
+Copy `build/pico5644.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
 prebuilt `.uf2` comes with each release on the GitHub Releases page. Flashing new firmware keeps the drive's files.
 
 Build-time settings in `src/main.c`: `CSYNC_DELAY` (CSYNC timing in 37 ns steps; default 82, scoped on rev 1; the datasheet

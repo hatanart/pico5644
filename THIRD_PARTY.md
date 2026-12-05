@@ -1,6 +1,6 @@
 # Third-party notices
 
-The firmware binary (`pm5644pico.uf2`) contains code from the libraries below. Their licences ask
+The firmware binary (`pico5644.uf2`) contains code from the libraries below. Their licences ask
 that these notices travel with the binary, so this file goes into every release.
 
 ## Raspberry Pi Pico SDK 2.2.0 (BSD-3-Clause)
