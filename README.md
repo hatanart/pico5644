@@ -296,6 +296,8 @@ Confirmed on the rev 1 PCB:
 - ✅ picture page placement: in 312 / 261-line fields it sits where esp32-fubk has it (313 / 262 lines put it lower; NTSC repeated its last line); teletext on the picture page
 - ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
 - ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
+- ✅ PAL PM5644 card centred on the frame (grid rows 14–560, cross on rows 287–288): checked on a TV
+- ✅ `BOOTSEL.TXT` firmware update and `VERSION.TXT`; text edges without encoder ringing (scoped)
 - ✅ USB serial number from the chip ID (`lsusb`: 16 hex digits, the same as the boot ROM's), the drive mounts as PICO5644
 
 Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
