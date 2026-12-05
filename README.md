@@ -48,6 +48,10 @@ than a DAC-driven generator: real sine-shaped subcarrier on a scope.
 
 ### Patterns
 
+![The PM5644 card on a CRT](docs/crt.jpg)
+
+*The PM5644 card (525 lines, NTSC) on a Panasonic CRT monitor, with the card text set to its defaults.*
+
 ![All patterns](docs/patterns.png)
 
 *All patterns as rendered from the firmware's pattern data (ideal pictures, not photos of a TV). 2–16
