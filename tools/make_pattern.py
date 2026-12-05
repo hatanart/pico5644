@@ -4,13 +4,15 @@
 #
 # Decoded structure (both units):
 #  - 4 luma ROMs interleaved, 2+2 chroma ROMs interleaved, 128-byte rows.
-#  - Firmware line tables: 6 header bytes + N x (ctrl, edge_row, centre_row) per field.
-#  - ROM row = 2*v + LSB (centre uses ctrl bit0, edge uses ctrl bit1).
-#  - Counter PALs: PAL line  = centre cols 0..479 | edge 256..383 | edge 0..255   (864 clocks)
-#                  NTSC line = centre cols 0..511 | edge 256..345 | edge 0..255   (858 clocks)
-#  - Video stored inverted. PAL: black 181, white 41. NTSC: black 170, white 38.
-#  - Chroma = 0.493(B-Y) / 0.877(R-Y) on the luma scale; NTSC V has opposite sign (fitted on bars).
-# Unsure (?): exact active window edges, field order.
+#  - Firmware line tables: per field 2 + N records (ctrl, edge_row, centre_row), back to back.
+#    'first' = per table, the record played on the first picture line (PAL line 23 / 336).
+#    PAL: field 1 = 0x6E26 (first in the EPROM) from its first record, field 2 = 0x718C from its
+#    2nd: the card is then centred on the 576-line frame (grid and centre cross at row 287.5),
+#    as FuBK and our own patterns. The old choice (0x718C / 0x6E26, both from record 2) put it
+#    3 rows (1.5 lines) high. Checked against the PM5644 manual (14 grid lines, circle 88 % of the
+#    height, cross lines in reverse field order to the grid) and by symmetry, not against an
+#    original generator (?). NTSC: as before.
+# Unsure (?): exact active window edges.
 import sys, glob, os
 import numpy as np
 
@@ -18,13 +20,13 @@ base, out = sys.argv[1], sys.argv[2]
 
 STD = {
     'pal': dict(dir='PM5644G00', rows=512, y=('56191', '56201', '56211', '56221'), u=('56261', '56271'), v=('56241', '56251'),
-                fw='59371', tables=(0x718C, 0x6E26), nrec=288, black=181, white=41, vsign=1,
+                fw='59371', tables=(0x6E26, 0x718C), nrec=288, first=(0, 1), black=181, white=41, vsign=1,
                 pad_l=10, edge_l=(146, 256), centre=480, edge_r=(256, 368), pad_r=8),
     'ntsc': dict(dir='PM5644M00', rows=410, y=('56741', '56751', '56761', '56771'), u=('56811', '56821'), v=('56791', '56801'),
-                 fw='59401', tables=(0x5E90, 0x616F), nrec=243, black=170, white=38, vsign=-1,
+                 fw='59401', tables=(0x5E90, 0x616F), nrec=243, first=(2, 2), black=170, white=38, vsign=-1,
                  pad_l=4, edge_l=(136, 256), centre=512, edge_r=(256, 336), pad_r=4),
 }
-# tables[0] = field with F=0 in the BT.656 stream (chosen by line-to-line smoothness test) (?)
+# tables[0] = field with F=0 in the BT.656 stream (field 1, PAL lines 23..310)
 
 clip = lambda a: np.clip(np.round(a), 1, 254).astype(np.uint8)   # BT.656 forbids 0x00/0xFF
 
@@ -51,7 +53,8 @@ for name, s in STD.items():
             o += [Cb[row, x // 2], Yc[row, x], Cr[row, x // 2], Yc[row, x + 1]]
         return o
 
-    recs = [[fw[b + 6 + 3 * i:b + 9 + 3 * i] for i in range(s['nrec'])] for b in s['tables']]
+    recs = [[fw[b + 3 * (f0 + i):b + 3 * (f0 + i) + 3] for i in range(s['nrec'])]
+            for b, f0 in zip(s['tables'], s['first'])]
     cid, eid, lines = {}, {}, []
     for t in recs:
         l = []

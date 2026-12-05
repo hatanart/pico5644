@@ -6,6 +6,7 @@
 #include "hardware/irq.h"
 #include "hardware/sync.h"
 #include "tusb.h"
+#include "pico/unique_id.h"
 #include "drive.h"
 
 #define SECTOR      512u
@@ -348,6 +349,10 @@ static const char DEF_SETTINGS[] =
     "subcarrier_phase=0\r\n"
     "chroma_delay=0\r\n"
     "h_shift=0\r\n"
+    "# Picture page (non-interlaced) only: lines up (-) / down (+), -8..8, and field length\r\n"
+    "# (PAL 310..316, default 312; NTSC 258..266, default 261)\r\n"
+    "picture_v_shift=0\r\n"
+    "#picture_field_lines=312\r\n"
     "#\r\n"
     "# Sync outputs for VGA / 15 kHz monitors, 3.3 V: HSYNC on GP26 (Pico pin 31), VSYNC on GP27\r\n"
     "# (pin 32), composite sync on GP28 (pin 34). Polarity: negative (low = sync) or positive\r\n"
@@ -553,14 +558,17 @@ const uint8_t *tud_descriptor_configuration_cb(uint8_t index) { (void)index; ret
 const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid) {
     (void)langid;
     static uint16_t d[32];
-    static const char *const str[] = { "", "PICO5644", "PM5644 test pattern generator", "0001" };
+    static const char *const str[] = { "", "PICO5644", "PM5644 test pattern generator", NULL };
+    static char serial[2 * PICO_UNIQUE_BOARD_ID_SIZE_BYTES + 1];   // RP2350: chip ID from OTP, 16 hex digits
     int n;
     if (index == 0) { d[1] = 0x0409; n = 1; }
     else {
         if (index >= sizeof str / sizeof str[0]) return NULL;
-        n = strlen(str[index]);
+        const char *s = str[index];
+        if (index == 3) { pico_get_unique_board_id_string(serial, sizeof serial); s = serial; }
+        n = strlen(s);
         if (n > 31) n = 31;
-        for (int i = 0; i < n; i++) d[1 + i] = str[index][i];
+        for (int i = 0; i < n; i++) d[1 + i] = s[i];
     }
     d[0] = (TUSB_DESC_STRING << 8) | (2 * n + 2);
     return d;

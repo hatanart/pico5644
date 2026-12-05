@@ -63,7 +63,7 @@ look the same in 625 and 525; they differ in black level, PLUGE levels and multi
 | 13 | Overscan markers: picture edge, 5 % and 10 % safe areas, centre cross |
 | 14 | White window, half width and height |
 | 15 | Multiburst without colour burst |
-| 16 | 256-colour picture, 320 pixels wide, **non-interlaced**: 288p in 313-line fields (49.92 Hz) / 240p in 262-line fields. The line timing changes on the fly; the TV re-locks |
+| 16 | 256-colour picture, 320 pixels wide, **non-interlaced**: 288p in 312-line fields (about 50.1 Hz) / 240p in 261-line fields (about 60.3 Hz), the lengths at which the encoder shows it where esp32-fubk has it. The line timing changes on the fly; the TV re-locks |
 
 Patterns 2–16 follow [esp32-fubk](https://github.com/hatanart/esp32-fubk), regenerated for 13.5 MHz.
 
@@ -111,6 +111,7 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `subcarrier_ppm`, `subcarrier_phase` | fine tuning: −500…500 ppm, degrees |
 | `chroma_delay` | 0, 4 or 8 clocks |
 | `h_shift` | moves the picture −16…16 samples (steps of 2, + = right) |
+| `picture_v_shift`, `picture_field_lines` | picture page only: moves it −8…8 lines (+ = down); field length PAL 310–316 (default 312), NTSC 258–266 (default 261) |
 | `hsync_polarity`, `vsync_polarity`, `csync_ttl_polarity` | `negative` (low = sync) / `positive` for the 3.3 V sync outputs on GP26–GP28 |
 | `output_gain` | output level trim, −7.5…+7.5 % (all outputs) |
 | `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y `on` / `off` |
@@ -273,22 +274,28 @@ Confirmed on the rev 1 PCB:
 - ✅ `adv_regs` overrides (`0x84|0x40` shows the encoder's own colour bars)
 - ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
 - ✅ switching to / from the non-interlaced picture page without a restart (the TV or scaler takes a few seconds to resync, as with any mode change)
+- ✅ picture page placement: in 312 / 261-line fields it sits where esp32-fubk has it (313 / 262 lines put it lower; NTSC repeated its last line); teletext on the picture page
+- ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` makes the TV re-lock with a brief flash and otherwise shows no change, as expected (burst and colour move together; the absolute SC-H phase is not measured)
 
 Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
 
-- ❓ subcarrier trim / phase, chroma delay, `h_shift`
 - ❓ PAL-N colour: the burst scopes at 3.5822 MHz as it should, but no display we have decodes PAL-N (four tried, all black and white). Needs a set from Argentina, Uruguay or Paraguay
 - ❓ WSS flags, CGMS-A (the CGMS-A copy bits' order in particular)
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
 - ❓ closed caption byte order (needs a CC-capable NTSC TV or decoder)
 - ❓ rare thin line of missing colour while a big copy writes flash (much reduced by forcing the Pico 2's buck converter into PWM mode, GP23 high: a supply / clock effect)
-- ❓ exact PM5644 position compared with the original generator, anti-PAL phase, 3.5 IRE PLUGE step
+- ❓ exact PM5644 position compared with the original generator (PAL is centred on the frame and matches the manual's
+  specifications: 14 grid lines, circle 88 % of the picture height, centre cross lines in reverse field order), anti-PAL
+  phase, 3.5 IRE PLUGE step
 
 ## USB ID
 
 The firmware uses the pid.codes **test** ID 1209:0001, which is for development only. A released version
 needs its own ID (for example a free PID from Raspberry Pi for RP2350 products,
 [raspberrypi/usb-pid](https://github.com/raspberrypi/usb-pid)); it is set in `src/drive.c`.
+
+The USB serial number is the RP2350's chip ID from its OTP memory (16 hex digits), so every board
+has its own and several can be plugged in at once.
 
 ## Credits and third-party data
 

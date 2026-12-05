@@ -75,7 +75,7 @@
 
 typedef struct {
     int lines, line_bytes, blank_bytes;      // per frame / per line / horizontal blanking bytes
-    int prog;                                // 1 = non-interlaced (313 / 262-line fields, picture page)
+    int prog;                                // 1 = non-interlaced (312 / 261-line fields, picture page)
 } std_t;
 
 static std_t STD_PAL = { 625, 1728, 280, 0 };   // in RAM: read by the video IRQ
@@ -121,14 +121,19 @@ static int csync_n;
 // Pulse in each half line: N = line sync, E = equalising, B = broad, '-' = none
 static void line_pulses(int l, char *a, char *b) {
     *a = 'N'; *b = '-';
-    if (S->prog) {   // non-interlaced: every field the same, whole lines only (as esp32-fubk)
-        if (!is_ntsc) {   // 313 lines: 1-2 broad, 3 broad + equalising, 4-5 and 311-313 equalising
-            if (l <= 2)                          { *a = 'B'; *b = 'B'; }
-            else if (l == 3)                     { *a = 'B'; *b = 'E'; }
-            else if (l <= 5 || l >= 311)         { *a = 'E'; *b = 'E'; }
-        } else {          // 262 lines: 1-3 / 7-9 equalising, 4-6 broad
-            if (l <= 3 || (l >= 7 && l <= 9))    { *a = 'E'; *b = 'E'; }
-            else if (l <= 6)                     { *a = 'B'; *b = 'B'; }
+    if (S->prog) {   // non-interlaced: every field the same, whole lines only
+        // The encoder's own sync in this mode sits one line off our line numbers (found on hardware
+        // 2026-12-05: 312 / 261-line fields with the picture on PAL 24..311 / NTSC 21..260 match
+        // esp32-fubk's 313 / 262-line fields with the picture on 23..310 / 22..261). This table
+        // keeps esp32-fubk's sync-to-picture spacing: its line n is our n + 1 (PAL) / n - 1 (NTSC).
+        // With picture_field_lines / picture_v_shift set, it is not moved along (?).
+        if (!is_ntsc) {   // 312 lines: 1 eq, 2-3 broad, 4 broad + eq, 5-6 eq, 312 eq
+            if (l == 2 || l == 3)                { *a = 'B'; *b = 'B'; }
+            else if (l == 4)                     { *a = 'B'; *b = 'E'; }
+            else if (l == 1 || l == 5 || l == 6 || l >= 312) { *a = 'E'; *b = 'E'; }
+        } else {          // 261 lines: 1-2 / 6-8 / 261 eq, 3-5 broad
+            if (l <= 2 || (l >= 6 && l <= 8) || l >= 261) { *a = 'E'; *b = 'E'; }
+            else if (l <= 5)                     { *a = 'B'; *b = 'B'; }
         }
         return;
     }
@@ -296,6 +301,11 @@ static void __not_in_flash_func(draw_text)(uint8_t *a, int y) {
     }
 }
 
+// Picture page test settings (SETTINGS.TXT picture_v_shift, picture_field_lines): where the
+// encoder puts the non-interlaced picture against its own vertical sync is not in the datasheet (?).
+static volatile int pic_vshift;               // lines, + = later (lower); 0 = PAL 24 / NTSC 21
+static int pic_lines_pal = 312, pic_lines_ntsc = 261;   // non-interlaced field length
+
 static inline uint8_t xy(int f, int v, int h) {
     return 0x80 | f << 6 | v << 5 | h << 4 |
            (v ^ h) << 3 | (f ^ h) << 2 | (f ^ v) << 1 | (f ^ v ^ h);
@@ -306,13 +316,16 @@ static inline uint8_t xy(int f, int v, int h) {
 //   525 (BT.656): F=1 lines 1..3 and 266..525, F=0 4..265; V=0 on 20..263 and 283..525.
 //                 The 243 records go on 21..263 and 283..525; line 20 stays black (?).
 static inline __attribute__((always_inline)) int line_info(int line, int *f, int *v) {   // (IRQ: inlined, RAM)
-    if (S->prog) {   // non-interlaced: F = 0; picture PAL 23..310 (288 rows), NTSC 22..261 (240)
-        // PAL: the ADV7391 blanks the first half of line 23 (as in interlaced PAL), which would be
-        // a black half line on every field here: line 23 stays black, the picture starts with
-        // its row 1 on line 24 (row 0, the top of the sky, is not shown).
-        int first = is_ntsc ? 22 : 23, n = is_ntsc ? 240 : 288;
+    if (S->prog) {   // non-interlaced: F = 0; picture PAL 24..311 (288 rows), NTSC 21..260 (240)
+        // in 312 / 261-line fields: there the encoder shows it where esp32-fubk has it (found on
+        // hardware 2026-12-05; 313 / 262 lines put it lower and NTSC repeated its last line).
+        // PAL line 23, should picture_v_shift move the picture there, stays black: the ADV7391
+        // blanks its first half (as in interlaced PAL).
+        int first = (is_ntsc ? 21 : 24) + pic_vshift, n = is_ntsc ? 240 : 288;
         *f = 0;
-        if (line >= first && line < first + n) { *v = 0; return (!is_ntsc && line == 23) ? -1 : line - first; }
+        if (line >= first && line < first + n && line < S->lines) {
+            *v = 0; return (!is_ntsc && line == 23) ? -1 : line - first;
+        }
         *v = 1; return -1;
     }
     if (!is_ntsc) {
@@ -1517,6 +1530,7 @@ typedef struct {
     int output;                                     // output: -1 = SW1 / SW2, else 0..3
     int lines;                                      // standard: -1 = SW3, 0 = 625, 1 = 525
     int cyc;                                        // standard_cycle (standard=all): seconds, 0 = button
+    int pvs, plp, pln;                              // picture_v_shift, picture_field_lines (PAL, NTSC)
     char st[21];
     char adv[256];
     char text[3][41];                               // test card boxes
@@ -1598,6 +1612,12 @@ static void parse_settings(settings_t *c) {
         }
         else if (!strcasecmp(k, "cgms_aspect")) c->cg_ar = !strcasecmp(v, "16:9") ? 1 : 0;
         else if (!strcasecmp(k, "h_shift")) c->hs = clampi(num(v, 0), -16, 16) & ~1;
+        else if (!strcasecmp(k, "picture_v_shift")) c->pvs = clampi(num(v, 0), -8, 8);
+        else if (!strcasecmp(k, "picture_field_lines")) {    // PAL 310..316, NTSC 258..266
+            int n = num(v, 0);
+            if (n >= 310 && n <= 316) c->plp = n;
+            else if (n >= 258 && n <= 266) c->pln = n;
+        }
         else if (!strcasecmp(k, "output_gain")) {
             char *e; float g = strtof(v, &e);
             while (*e == ' ' || *e == '%') e++;
@@ -1676,6 +1696,15 @@ static void apply_settings(void) {
     wss = ws; wss_bits = wb;
     cgms = cg < 0 ? -1 : (cg_ar ? 1 : 0) | (cg & 1) << 6 | (cg >> 1 & 1) << 7;   // C0 aspect, C6..C7 CGMS-A
     h_shift = hs;
+    pic_vshift = c.pvs;
+    {
+        int lp = c.plp ? c.plp : 312, ln = c.pln ? c.pln : 261;
+        if (lp != pic_lines_pal || ln != pic_lines_ntsc) {   // new field length: restart the line timing
+            pic_lines_pal = lp; pic_lines_ntsc = ln;
+            STD_PAL_P.lines = lp; STD_NTSC_P.lines = ln;
+            if (S->prog) video_switch(S);
+        }
+    }
     out_gain = og; comp_levels = cl; comp_setup = csu;
     for (int i = 0; i < 3; i++)                     // GP26..GP28: the table is negative (low = sync)
         gpio_set_outover(PIN_VGA_HSYNC + i, (pol >> i & 1) ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL);
@@ -1765,8 +1794,8 @@ int main(void) {
         clock_ofs = ((int64_t)ws[2] + lost) * 1000000 - (int64_t)time_us_64();
     }
     ws[0] = 0;
-    STD_PAL_P = STD_PAL;   STD_PAL_P.lines = 313;  STD_PAL_P.prog = 1;
-    STD_NTSC_P = STD_NTSC; STD_NTSC_P.lines = 262; STD_NTSC_P.prog = 1;
+    STD_PAL_P = STD_PAL;   STD_PAL_P.lines = pic_lines_pal;  STD_PAL_P.prog = 1;
+    STD_NTSC_P = STD_NTSC; STD_NTSC_P.lines = pic_lines_ntsc; STD_NTSC_P.prog = 1;
     bool prog = pattern == PAT_PICTURE;
     S = is_ntsc ? (prog ? &STD_NTSC_P : &STD_NTSC) : (prog ? &STD_PAL_P : &STD_PAL);
     make_bars();

@@ -4,8 +4,8 @@
 Usage: make_picture.py <picture.png> <output .h>
 
 picture.png: any 4:3 picture (esp32-fubk's data/picture.png, AI-generated for that project, CC0).
-As a home computer or game console sends it: 320 pixels per line, PAL 288 rows (313-line fields,
-49.92 Hz), NTSC 240 rows (262-line fields, 59.94 Hz), the best 256 colours (median cut, Floyd-
+As a home computer or game console sends it: 320 pixels per line, PAL 288 rows (312-line fields
+on the Pico, about 50.1 Hz), NTSC 240 rows (261-line fields, about 60.3 Hz), the best 256 colours (median cut, Floyd-
 Steinberg dither). The colour detail is softened first (400 ns, as a video encoder would), luma
 stays sharp.
 
