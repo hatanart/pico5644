@@ -121,7 +121,8 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `subcarrier_ppm`, `subcarrier_phase` | fine tuning: −500…500 ppm, degrees |
 | `chroma_delay` | 0, 4 or 8 clocks |
 | `h_shift` | moves the picture −16…16 samples (steps of 2, + = right) |
-| `picture_v_shift`, `picture_field_lines` | picture page only: moves it −8…8 lines (+ = down); field length PAL 310–316 (default 312), NTSC 258–266 (default 261) |
+| `picture_v_shift_pal`, `picture_v_shift_ntsc` | picture page only: moves it −8…8 lines (+ = down), separately for 625 and 525 lines; default 0 |
+| `picture_field_lines_pal`, `picture_field_lines_ntsc` | picture page only: field length, PAL 310–316 (default 312), NTSC 258–266 (default 261) |
 | `hsync_polarity`, `vsync_polarity`, `csync_ttl_polarity` | `negative` (low = sync) / `positive` for the 3.3 V sync outputs on GP26–GP28 |
 | `output_gain` | output level trim, −7.5…+7.5 % (all outputs) |
 | `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y `on` / `off` |
