@@ -358,6 +358,57 @@ locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RG
   supply or ground for an indefinite time. A shorted or faulty cable just loses the picture. Only a voltage
   driven into the outputs from outside (beyond −0.3 V … 3.3 V) is outside the ratings.
 
+## How it differs from the real generators
+
+Good enough for adjusting and checking TVs, monitors and scalers, but not a calibrated reference
+generator. The main differences:
+
+### All patterns
+
+| | Real generator (PM5644, PT8631) | pico5644 |
+|---|---|---|
+| Frequency accuracy | Oven or TCXO reference, genlock input | The Pico 2's 12 MHz crystal (tens of ppm). Line rate and subcarrier are locked to it and exact in ratio; the absolute subcarrier can be trimmed with `subcarrier_ppm` against a counter. No genlock input. |
+| Encoder | Own composite or component encoder, calibrated | ADV7391: 10-bit DACs, 16 × oversampling, sync, burst and colour made by the encoder |
+| Level accuracy | Calibrated, better than 1 % | Set by RSET (1 %) and the encoder's internal reference; not measured against a reference. `output_gain` trims it |
+| Output impedance | 75 Ω, return loss > 36 dB | 75 Ω at the DAC (double terminated); return loss not measured |
+| Outputs | One per version: composite, GBR or YCbCr | Composite, S-video, YPbPr and RGB from the same board (DIP switches); C-SYNC on its own jack |
+| Vertical blanking | VITS, sometimes teletext | Teletext service, WSS, CGMS-A, closed captions. No VITS, VPS |
+| Audio | 1 kHz, 0 dBm / 600 Ω balanced (XLR) | 1 kHz from a PWM pin, filtered, unbalanced (RCA) |
+| SC-H phase | Defined | Set by the encoder; adjustable with `subcarrier_phase`, the absolute value is not measured |
+
+### PM5644
+
+- **Data:** the pattern EPROMs of the PM5644G00 (PAL) and PM5644M00 (NTSC) units are 13.5 MHz 4:2:2,
+  720 samples per line, the encoder's own format: used as stored, without resampling.
+- **Line order** from the card's own control code ([docs/pm5644-line-timing.md](docs/pm5644-line-timing.md)):
+  all lines of both fields, black half lines as on the original. Not compared with a real unit's
+  output (see [Status](#status)).
+- **Only the stored pattern:** the colour circle from the EPROMs, none of the generator's other
+  functions (no clock, no genlock, no remote control).
+- **Text:** the boxes take text in the PM8503 font, like a PM5644 with the text option, but the
+  position inside the boxes was chosen here (capitals centred, room for accents), not copied from
+  a real unit.
+- **Gratings:** the finest ones lie near the colour subcarrier and turn into colour patterns on
+  composite, as with a real PM5644.
+
+### FuBK (625 lines)
+
+- **Data:** the PT8631's 13.5 MHz 4:2:2 samples (702 per line), used as stored. Its two frames give
+  the anti-PAL boxes (grey on PAL delay-line TVs, checked).
+- **Date and time boxes removed:** filled from the plain variant of the card. The name box takes
+  your own text, in the PM8503 font rather than the PT8631's own; no clock.
+
+### SMPTE bars (525 lines)
+
+- **Bars:** EG-1 layout at 75 % with 7.5 IRE setup, drawn here (from esp32-fubk) at 13.5 MHz. Line
+  and subcarrier timing come from the encoder's NTSC mode. This is SMPTE EG-1 (SD analogue), not
+  the HD bars of SMPTE RP 219.
+
+### Picture page (16)
+
+- Non-interlaced with 312 / 261-line fields: not a broadcast standard, but what game consoles and
+  home computers send.
+
 ## How it works
 
 - The RP2350 runs at 135 MHz (5 × 27 MHz). A PIO state machine sends 8-bit ITU-R BT.656 (Cb Y Cr Y with
