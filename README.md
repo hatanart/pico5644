@@ -196,7 +196,7 @@ HSYNC + VSYNC to pins 13 + 14 or composite sync to pin 13. All sync outputs shar
 locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RGB also needs pin 16 (RGB select,
 1–3 V) and pin 8 (AV switching).
 
-### Analog parts
+### Analogue parts
 
 - **Audio (mono):** GP12 → 2.2 kΩ → 10 nF to GND → 2.2 kΩ → 10 nF to GND → 10 µF → jack, 10 kΩ
   to GND at the jack.
