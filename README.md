@@ -238,6 +238,12 @@ cmake --build build -j
 Copy `build/pico5644.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
 prebuilt `.uf2` comes with each release on the GitHub Releases page. Flashing new firmware keeps the drive's files.
 
+Without reaching the button: copy a file named `BOOTSEL.TXT` containing the word `BOOTSEL` (in capitals) to the
+PICO5644 drive and the Pico restarts in BOOTSEL mode: its RP2350 drive appears and takes the
+`.uf2`. The Pico deletes `BOOTSEL.TXT` itself before it restarts.
+`VERSION.TXT` on the drive shows the firmware version and build date; the firmware writes it at
+power-up. The version is set in one place, `CMakeLists.txt`.
+
 Build-time settings in `src/main.c`: `CSYNC_DELAY` (CSYNC timing in 37 ns steps; default 82, scoped on rev 1; the datasheet
 pipeline delay for RGB / component is 84),
 `TTX_REQ_INVERT`, `AUDIO_LEVEL` (default level).
@@ -288,7 +294,9 @@ Confirmed on the rev 1 PCB:
 - ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
 - ✅ switching to / from the non-interlaced picture page without a restart (the TV or scaler takes a few seconds to resync, as with any mode change)
 - ✅ picture page placement: in 312 / 261-line fields it sits where esp32-fubk has it (313 / 262 lines put it lower; NTSC repeated its last line); teletext on the picture page
-- ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` makes the TV re-lock with a brief flash and otherwise shows no change, as expected (burst and colour move together; the absolute SC-H phase is not measured)
+- ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
+- ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
+- ✅ USB serial number from the chip ID (`lsusb`: 16 hex digits, the same as the boot ROM's), the drive mounts as PICO5644
 
 Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
 

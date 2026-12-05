@@ -203,13 +203,14 @@ static void fat_set(uint16_t c, uint16_t v) {
 void drive_list(bool (*fn)(const drive_file_t *f, void *ctx), void *ctx) {
     if (!fs.ok) return;
     char lfn[64]; bool have_lfn = false, lfn_long = false;   // lfn_long: did not fit, use the 8.3 name
+    uint32_t lfn_first = 0;
     for (uint32_t i = 0; i < fs.root_entries; i++) {
         const uint8_t *e = sector_ptr(fs.root_start + i * 32 / SECTOR) + (i * 32) % SECTOR;
         if (e[0] == 0) break;
         if (e[0] == 0xE5) { have_lfn = false; continue; }
         if (e[11] == 0x0F) {                                   // long name part
             int seq = (e[0] & 0x1F) - 1;
-            if (e[0] & 0x40) { memset(lfn, 0, sizeof lfn); have_lfn = true; lfn_long = false; }
+            if (e[0] & 0x40) { memset(lfn, 0, sizeof lfn); have_lfn = true; lfn_long = false; lfn_first = i; }
             static const uint8_t pos[13] = { 1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30 };
             for (int k = 0; k < 13; k++) {
                 int idx = seq * 13 + k;
@@ -224,6 +225,7 @@ void drive_list(bool (*fn)(const drive_file_t *f, void *ctx), void *ctx) {
         drive_file_t f;
         f.cluster = rd16(e + 26);
         f.size = rd32(e + 28);
+        f.dir_first = have_lfn ? lfn_first : i; f.dir_last = i;
         if (have_lfn && lfn[0] && !lfn_long) { strncpy(f.name, lfn, sizeof f.name - 1); f.name[sizeof f.name - 1] = 0; }
         else {
             int n = 0;
@@ -248,6 +250,22 @@ bool drive_find(const char *name, drive_file_t *f) {
     struct find_ctx x = { name, f, false };
     drive_list(find_fn, &x);
     return x.found;
+}
+
+// Delete a root directory file: free its cluster chain, mark its entries 0xE5, write back to flash.
+// The computer's own view of the drive is stale afterwards: use it just before a restart
+// (BOOTSEL.TXT), or at power-up before USB starts.
+void drive_delete(const drive_file_t *f) {
+    if (!fs.ok) return;
+    uint16_t c = f->cluster;
+    for (uint32_t n = 0; !fat_end(c) && c < fs.nclusters + 2 && n < fs.nclusters; n++) {
+        uint16_t next = fat_get(c);
+        fat_set(c, 0);
+        c = next;
+    }
+    for (uint32_t i = f->dir_first; i <= f->dir_last && i < fs.root_entries; i++)
+        sector_patch(fs.root_start + i * 32 / SECTOR, (i * 32) % SECTOR, 0xE5);
+    drive_flush();
 }
 
 void drive_open(drive_reader_t *r, const drive_file_t *f) {
@@ -276,6 +294,11 @@ int drive_read(const drive_file_t *f, char *buf, int max) {
 }
 
 // ---------- Our own format and the default files ----------
+static const char DEF_VERSION[] =
+    "pico5644 firmware " PICO5644_VERSION ", built " __DATE__ "\r\n"
+    "https://github.com/hatanart/pico5644\r\n"
+    "(Written by the firmware at power-up; editing it changes nothing.)\r\n";
+
 static const char DEF_CLOCK[] =
     "# Set the clock: replace the line below with the date and time, then save.\r\n"
     "# Format: YYYY-MM-DD HH:MM:SS (24 h), e.g. 2026-11-30 17:25:00\r\n"
@@ -447,6 +470,13 @@ void drive_init(void) {
     {
         if (!drive_find("CLOCK.TXT", &f))    create_file("CLOCK   TXT", DEF_CLOCK, sizeof DEF_CLOCK - 1);
         if (!drive_find("SETTINGS.TXT", &f)) create_file("SETTINGSTXT", DEF_SETTINGS, sizeof DEF_SETTINGS - 1);
+        // VERSION.TXT: always the running firmware's; rewritten only when it differs (an update)
+        static char cur[sizeof DEF_VERSION + 16];
+        int n = drive_find("VERSION.TXT", &f) ? drive_read(&f, cur, sizeof cur) : -1;
+        if (n != (int)sizeof DEF_VERSION - 1 || memcmp(cur, DEF_VERSION, n)) {
+            if (n >= 0) drive_delete(&f);
+            create_file("VERSION TXT", DEF_VERSION, sizeof DEF_VERSION - 1);
+        }
     }
     drive_flush();
     // Erase the free space now, before the video starts: 4 KB blocks whose sectors are all free
@@ -493,7 +523,8 @@ void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor_id[8], uint8_t product_id[16
     (void)lun;
     memcpy(vendor_id, "PICO5644", 8);
     memcpy(product_id, "Test pattern    ", 16);
-    memcpy(product_rev, "1.0 ", 4);
+    memset(product_rev, ' ', 4);
+    memcpy(product_rev, PICO5644_VERSION, strlen(PICO5644_VERSION) < 4 ? strlen(PICO5644_VERSION) : 4);
 }
 
 bool tud_msc_test_unit_ready_cb(uint8_t lun) { (void)lun; return true; }
@@ -544,7 +575,7 @@ static const tusb_desc_device_t desc_device = {
     .bLength = sizeof(tusb_desc_device_t), .bDescriptorType = TUSB_DESC_DEVICE, .bcdUSB = 0x0200,
     .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
     .idVendor = 0x1209, .idProduct = 0x0001,               // pid.codes test PID: development only
-    .bcdDevice = 0x0100, .iManufacturer = 1, .iProduct = 2, .iSerialNumber = 3, .bNumConfigurations = 1 };
+    .bcdDevice = PICO5644_BCD, .iManufacturer = 1, .iProduct = 2, .iSerialNumber = 3, .bNumConfigurations = 1 };
 
 const uint8_t *tud_descriptor_device_cb(void) { return (const uint8_t *)&desc_device; }
 

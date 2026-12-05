@@ -14,6 +14,7 @@ typedef struct {                        // a file on the disk (read-only view)
     uint16_t cluster;                   // first cluster
     uint32_t size;
     char name[64];                      // long name if there is one, else 8.3 ("NAME.EXT")
+    uint16_t dir_first, dir_last;       // its root directory entries (long name parts .. 8.3 entry)
 } drive_file_t;
 
 typedef struct {                        // sequential reader over a file's clusters
@@ -34,6 +35,7 @@ uint8_t *drive_borrow_buffer(void);     // the 4 KB cache as a work buffer (no U
 // Files in the root directory. drive_list calls fn for each file; return false to stop.
 void drive_list(bool (*fn)(const drive_file_t *f, void *ctx), void *ctx);
 bool drive_find(const char *name, drive_file_t *f);                   // case-insensitive
+void drive_delete(const drive_file_t *f);                             // free its clusters, mark it deleted, write to flash
 int drive_read(const drive_file_t *f, char *buf, int max);            // whole (small) file
 void drive_open(drive_reader_t *r, const drive_file_t *f);
 int drive_getc(drive_reader_t *r);                                    // -1 at the end

@@ -25,6 +25,7 @@
 //
 // ADV7391 register values are checked against the datasheet (Rev. J); see adv_init().
 
+#include "pico/bootrom.h"
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
@@ -290,15 +291,40 @@ static void __not_in_flash_func(draw_text)(uint8_t *a, int y) {
         for (int c = 0; c < txt_len[k]; c++, x += 18) {
             int g = txt_glyph[k][c];
             if (!g) continue;                                   // space: leave the card as it is
+            // Each dot is 2 samples; the edges get a [1 2 1] / 4 ramp (about 200 ns, as the PM5644's
+            // own 225 ns edges): hard 1-sample steps made the encoder's luma filter ring at ~6 MHz,
+            // 12-14 % before and after every edge (scoped 2026-12-05).
+            // Levels 16, 71, 126, 180, 235 computed, not from a table: a const table would sit in
+            // flash, and this IRQ must not read flash (it runs while the drive writes to flash).
             uint32_t bits = txt_font_ram[g][dy >> 1];
-            uint8_t *p = a + 2 * x;
-            for (int d = 0; d < 9; d++, p += 4) {
-                uint8_t v = (bits & (0x100u >> d)) ? 235 : 16;
-                p[1] = v; p[3] = v;
+            int prev = 0, cur = (bits >> 8) & 1;
+            for (int i = 0; i < 18; i++) {
+                int next = i < 17 ? (bits >> (8 - ((i + 1) >> 1))) & 1 : 0;
+                a[2 * (x + i) + 1] = (uint8_t)(16 + ((219 * (prev + 2 * cur + next) + 2) >> 2));
+                prev = cur; cur = next;
             }
             for (int s = x & ~1; s < x + 18; s += 2) { a[2 * s] = 128; a[2 * s + 2] = 128; }   // no colour
         }
     }
+}
+
+// BOOTSEL.TXT with the word BOOTSEL (in capitals) in it, copied to the drive: delete it and restart in
+// the UF2 boot mode, as if BOOTSEL were held at power-up (firmware update without opening the case).
+// Without the word the file is left alone, so a stray or empty file does nothing.
+static bool bootsel_file(drive_file_t *f) {
+    char buf[64];
+    if (!drive_find("BOOTSEL.TXT", f)) return false;
+    int n = drive_read(f, buf, sizeof buf - 1);
+    if (n < 0) return false;
+    buf[n] = 0;
+    return strstr(buf, "BOOTSEL") != NULL;
+}
+
+static void check_bootsel_file(void) {
+    drive_file_t f;
+    if (!bootsel_file(&f)) return;
+    drive_delete(&f);
+    reset_usb_boot(0, 0);
 }
 
 // Picture page test settings (SETTINGS.TXT picture_v_shift, picture_field_lines): where the
@@ -1768,7 +1794,11 @@ int main(void) {
     gpio_init(23); gpio_set_dir(23, GPIO_OUT); gpio_put(23, 1);
     extern char __flash_binary_end;
     drive_ok = (uintptr_t)&__flash_binary_end <= XIP_BASE + DRIVE_OFFSET;   // firmware must end below the disk
-    if (drive_ok) { drive_init(); ttxc_prepare(); }   // USB drive: format, default files, erase free space
+    if (drive_ok) {                             // USB drive: format, default files, erase free space
+        drive_init(); ttxc_prepare();
+        drive_file_t f;
+        if (bootsel_file(&f)) drive_delete(&f);    // a leftover one: delete, no restart
+    }
 
     for (int i = 0; i < 4; i++) {
         gpio_init(PIN_DIP0 + i); gpio_set_dir(PIN_DIP0 + i, GPIO_IN); gpio_pull_up(PIN_DIP0 + i);
@@ -1867,6 +1897,7 @@ int main(void) {
         }
         uint32_t sec = wall_secs();
         if (drive_take_changes()) {                     // the computer has written to the drive
+            check_bootsel_file();
             apply_clock(true); apply_settings(); apply_teletext();
         }
         if (is_ntsc) {

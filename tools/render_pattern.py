@@ -49,10 +49,10 @@ def draw_text(img, box, s):
                 if not 0 <= dy < 36:
                     continue
                 bits = font[gi][dy >> 1]
-                for d in range(9):
-                    v = 235 if bits & (0x100 >> d) else 16
-                    img[y, 2 * x + 4 * d + 1] = v
-                    img[y, 2 * x + 4 * d + 3] = v
+                on = [1 if bits & (0x100 >> (i >> 1)) else 0 for i in range(18)]   # as draw_text in main.c:
+                for i in range(18):                                                 # [1 2 1] / 4 edges
+                    k = (on[i - 1] if i else 0) + 2 * on[i] + (on[i + 1] if i < 17 else 0)
+                    img[y, 2 * (x + i) + 1] = (16, 71, 126, 180, 235)[k]
                 for s2 in range(x & ~1, x + 18, 2):
                     img[y, 2 * s2] = 128
                     img[y, 2 * s2 + 2] = 128
