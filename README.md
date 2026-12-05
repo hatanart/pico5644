@@ -13,8 +13,9 @@ pages), closed captions, WSS and CGMS-A, and a 1 kHz tone. Composite, S-video, Y
 *The rev 1 board as assembled by PCBWay: Pico 2, ADV7391 (U1), DIP switches for output and
 standard, RCA jacks for video, C-SYNC and audio.*
 
-> ❓ **Status:** runs on the rev 1 PCB. Patterns, field order, teletext, audio, the USB drive and the
-> clock are confirmed on hardware; several newer features are not yet. See [Status](#status).
+> ✅ **Status:** works on the rev 1 PCB. All outputs, the patterns, teletext, audio, the USB drive and
+> the settings are confirmed on hardware. Still open are only things that need equipment we do not
+> have: closed captions, TOP, PAL-N colour and the WSS / CGMS-A flag details. See [Status](#status).
 
 ## Features
 
