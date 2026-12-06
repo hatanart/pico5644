@@ -1791,7 +1791,7 @@ int main(void) {
     // on 3V3 when the load jumps (flash erase / program while copying), a few mA more at idle.
     gpio_init(23); gpio_set_dir(23, GPIO_OUT); gpio_put(23, 1);
     extern char __flash_binary_end;
-    drive_ok = (uintptr_t)&__flash_binary_end <= XIP_BASE + DRIVE_OFFSET;   // firmware must end below the disk
+    drive_ok = (uintptr_t)&__flash_binary_end <= XIP_BASE + INDEX_OFFSET;   // firmware must end below the teletext index (and the disk)
     if (drive_ok) {                             // USB drive: format, default files, erase free space
         drive_init(); ttxc_prepare();
         drive_file_t f;

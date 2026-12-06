@@ -16,3 +16,9 @@ target_compile_definitions(pico5644 PRIVATE PICO5644_VERSION="${PICO5644_VERSION
     PICO5644_BCD=0x${PICO5644_VERSION_MAJOR}${PICO5644_VERSION_MINOR}0)
 pico_set_program_version(pico5644 "${PICO5644_VERSION}")
 pico_add_extra_outputs(pico5644)
+
+# The firmware must end below the teletext index at flash offset 0x0C0000 (src/ttxc.h); the USB
+# drive follows at 0x0E0000. Fail the build instead of overwriting them at run time.
+add_custom_command(TARGET pico5644 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DBIN=$<TARGET_FILE_DIR:pico5644>/pico5644.bin -DLIMIT=786432
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_size.cmake)
