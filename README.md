@@ -339,6 +339,25 @@ HSYNC + VSYNC to pins 13 + 14 or composite sync to pin 13. All sync outputs shar
 locked to each other and are delayed by `CSYNC_DELAY` to match the RGB. SCART RGB also needs pin 16 (RGB select,
 1–3 V) and pin 8 (AV switching).
 
+**JAMMA arcade monitors (not tested):** an arcade cabinet's monitor is a 15 kHz RGB monitor with
+composite sync, so it should work, from what we know of these monitors:
+
+- **Levels:** our RGB is 0.7 V into 75 Ω. Arcade monitor inputs are usually high impedance (a few kΩ),
+  where it becomes about 1.4 V, while JAMMA game boards often drive them with 3–5 V. Expect a darker
+  picture: turn up the chassis contrast / RGB gain pots, or use the monitor's 0.7 V input setting if it
+  has one. `output_gain` (±7.5 %) can't make up the difference; if the pots don't reach, put an RGB
+  video amplifier in between. Game consoles on arcade monitors are in the same situation.
+- **Sync:** negative composite sync at TTL level from **GP28** (`csync_ttl_polarity=negative`, the
+  default), with `rgb_sync=off`. The C-SYNC jack (680 Ω, SCART level) may be too weak for an arcade sync
+  input.
+- **Wiring:** R, G, B, sync and video ground only; the usual JAMMA pins are red 12, blue 13 and video
+  ground 14 (parts side), green L and sync M (solder side), but check the cabinet's harness. Power the
+  board from USB and leave the JAMMA +5 V / +12 V unconnected.
+- **Safety:** many arcade monitor chassis are live to mains. Make sure the cabinet's isolation
+  transformer is in place, since the board's ground is joined to the USB supply.
+- **Timing:** both 15.6–15.7 kHz standards suit an arcade monitor; 50 Hz may need a small vertical
+  hold or height adjustment. The picture page (16) is 240p at about 60 Hz, what arcade boards send.
+
 ### Analogue parts
 
 - **Audio (mono):** GP12 → 2.2 kΩ → 10 nF to GND → 2.2 kΩ → 10 nF to GND → 10 µF → jack, 10 kΩ
