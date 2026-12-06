@@ -550,6 +550,10 @@ has its own and several can be plugged in at once.
 
 ## Credits and third-party data
 
+Hardware: schematic and PCB by hatanart, drawn by hand in KiCad (the Pico pin assignment was worked out
+with Claude). Firmware, tools and documentation: written with Claude Code (Anthropic), directed and tested
+on the rev 1 hardware by hatanart.
+
 - PM5644 EPROM dumps and schematics: Matt Millman, [PTV_Preservation](https://github.com/inaxeon/PTV_Preservation)
 - FuBK pattern data (PT8631 / PT5230): [KarstenHervoeHansen/PTV](https://github.com/KarstenHervoeHansen/PTV)
 - PM8503 character set: "Aliased character set of the PM8503" by Inaxeon, Wikimedia Commons (CC0)
