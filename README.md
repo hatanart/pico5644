@@ -510,7 +510,7 @@ Confirmed on the rev 1 PCB:
 - ✅ packet 8/30 (a Samsung TV shows the station name)
 - ✅ Fastext (X/27/0): coloured buttons follow the page links, the Teefax Bamboozle quiz plays (two TVs)
 - ✅ USB drive, `CLOCK.TXT`, copying while the video runs
-- ✅ audio
+- ✅ audio: 1 kHz, 1.14 V p-p at `audio_level=50` (scope, 10 kΩ at the jack; calculated 1.11 V); 100 kHz PWM ripple about 20 mV p-p
 - ✅ composite, S-video, YPbPr and RGB outputs; `rgb_sync=on` puts sync on R, G and B (each one alone shows a picture on a composite input)
 - ✅ live PAL / NTSC switch with SW3 (no restart, the USB drive stays connected)
 - ✅ teletext serial mode (page counter runs up from 100, as on Ceefax)
