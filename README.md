@@ -252,6 +252,7 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `standard=all` | standards tour: the PM5644 card goes through PAL, PAL-N, NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60; the upper box shows `625-50` / `525-60`, the lower one the colour system. BOOTSEL (instead of the next pattern) moves on, or `standard_cycle` |
 | `standard_cycle` | seconds per standard in the tour, 1–3600; `0` = only with BOOTSEL |
 | `start_pattern` | `off` = SW4 decides; 0–16 |
+| `hide_pattern_pal`, `hide_pattern_ntsc` | patterns the BOOTSEL button skips in 625 / 525 lines, for example `3,5,7-10`; `none` (default) shows all. A hidden pattern chosen as the start pattern (SW4 or `start_pattern`) is still shown at power-up; the next press moves on |
 | `wss` | 625 widescreen signalling: `off`, `4:3`, `14:9-letterbox`, `14:9-letterbox-top`, `16:9-letterbox`, `16:9-letterbox-top`, `>16:9-letterbox`, `14:9-full`, `16:9-full` |
 | `wss_film`, `wss_colour_plus`, `wss_helper`, `wss_teletext_subtitles`, `wss_surround`, `wss_copyright`, `wss_copy_restricted` | WSS flags, `on` / `off` |
 | `wss_open_subtitles` | `off`, `inside`, `outside` |
@@ -522,6 +523,7 @@ Confirmed on the rev 1 PCB:
 - ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
 - ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
 - ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low, black half lines): checked on a TV
+- ✅ `hide_pattern_pal` / `hide_pattern_ntsc`: BOOTSEL skips the listed patterns per standard; a hidden start pattern (SW4) still shows
 - ✅ FuBK anti-PAL boxes: grey on a Samsung plasma, almost grey on a Panasonic CRT (PAL delay line decoders); stripes on a scaler and on component, as expected
 - ✅ `BOOTSEL.TXT` firmware update and `VERSION.TXT`; text edges without encoder ringing (scoped)
 - ✅ USB serial number from the chip ID (`lsusb`: 16 hex digits, the same as the boot ROM's), the drive mounts as PICO5644

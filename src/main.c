@@ -1505,6 +1505,20 @@ static int on_off(const char *v, int def) {
     return def;
 }
 
+// SETTINGS.TXT hide_pattern_pal / _ntsc: patterns the BOOTSEL button skips (bit n = pattern n). A start
+// pattern (SW4, start_pattern) or a restart still shows a hidden one; the next press moves on.
+static uint32_t hide_pal, hide_ntsc;
+
+// The pattern after p that is not hidden in the current standard (all hidden: simply the next one).
+static int next_shown(int p) {
+    uint32_t h = is_ntsc ? hide_ntsc : hide_pal;
+    for (int i = 1; i < N_PATTERNS; i++) {
+        int q = (p + i) % N_PATTERNS;
+        if (!(h >> q & 1)) return q;
+    }
+    return (p + 1) % N_PATTERNS;
+}
+
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 // A whole decimal / hex number (else the default).
@@ -1513,6 +1527,23 @@ static int num(const char *v, int def) {
     long x = strtol(v, &e, 0);
     while (*e == ' ' || *e == '%') e++;
     return (e == v || *e) ? def : (int)x;
+}
+
+// A list of pattern numbers, "3,5,6" or "7-10" (spaces allowed) -> bit mask; off / none / empty = 0.
+// Numbers outside 0..N_PATTERNS-1 are ignored.
+static uint32_t pattern_list(const char *v) {
+    uint32_t m = 0;
+    while (*v) {
+        char *e;
+        long a = strtol(v, &e, 10), b = a;
+        if (e == v) { v++; continue; }               // not a number: skip the character
+        v = e;
+        while (*v == ' ') v++;
+        if (*v == '-') { long t = strtol(v + 1, &e, 10); if (e != v + 1) { b = t; v = e; } else v++; }
+        if (b < a) { long t = a; a = b; b = t; }
+        for (long i = a < 0 ? 0 : a; i <= b && i < N_PATTERNS; i++) m |= 1u << i;
+    }
+    return m;
 }
 
 // Index of v in names[n] (case-insensitive), else def.
@@ -1557,6 +1588,7 @@ typedef struct {
     int lines;                                      // standard: -1 = SW3, 0 = 625, 1 = 525
     int cyc;                                        // standard_cycle (standard=all): seconds, 0 = button
     int pvp, pvn, plp, pln;                         // picture_v_shift_pal / _ntsc, picture_field_lines_pal / _ntsc
+    uint32_t hidp, hidn;                            // hide_pattern_pal / _ntsc: bit n = pattern n
     char st[21];
     char adv[256];
     char text[3][41];                               // test card boxes
@@ -1602,6 +1634,8 @@ static void parse_settings(settings_t *c) {
         }
         else if (!strcasecmp(k, "standard_cycle")) c->cyc = clampi(num(v, 0), 0, 3600);
         else if (!strcasecmp(k, "start_pattern")) { int p = num(v, -1); c->start = p >= 0 && p < N_PATTERNS ? p : -1; }
+        else if (!strcasecmp(k, "hide_pattern_pal")) c->hidp = pattern_list(v);
+        else if (!strcasecmp(k, "hide_pattern_ntsc")) c->hidn = pattern_list(v);
         else if (!strcasecmp(k, "standard") || !strcasecmp(k, "colour") || !strcasecmp(k, "color")) {
             // -1 = SW3; 0 = 625 lines (PAL), 1 = 525 lines (NTSC), or a colour system by name
             int n = num(v, -2);
@@ -1721,6 +1755,7 @@ static void apply_settings(void) {
     cgms = cg < 0 ? -1 : (cg_ar ? 1 : 0) | (cg & 1) << 6 | (cg >> 1 & 1) << 7;   // C0 aspect, C6..C7 CGMS-A
     h_shift = hs;
     pic_vshift_pal = c.pvp; pic_vshift_ntsc = c.pvn;
+    hide_pal = c.hidp; hide_ntsc = c.hidn;
     {
         int lp = c.plp ? c.plp : 312, ln = c.pln ? c.pln : 261;
         if (lp != pic_lines_pal || ln != pic_lines_ntsc) {   // new field length: restart the line timing
@@ -1909,7 +1944,7 @@ int main(void) {
         if (bootsel_pressed()) {
             if (++btn_frames == 2) {
                 if (std_tour) next_std = true;
-                else { pattern = (pattern + 1) % N_PATTERNS; set_pattern(pattern); }
+                else { pattern = next_shown(pattern); set_pattern(pattern); }
             }
         } else btn_frames = 0;
         if (std_tour && tour_secs && time_us_64() - tour_t0 >= (uint64_t)tour_secs * 1000000u) next_std = true;
