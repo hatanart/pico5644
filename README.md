@@ -462,7 +462,8 @@ cmake --build build -j
 ```
 
 Copy `build/pico5644.uf2` to the Pico 2 in BOOTSEL mode (hold BOOTSEL while plugging in USB). A
-prebuilt `.uf2` comes with each release on the GitHub Releases page. Flashing new firmware keeps the drive's files.
+prebuilt `.uf2` will come with each release on the GitHub Releases page, starting when the board has its own
+USB ID (see [USB ID](#usb-id)); until then, build it as above. Flashing new firmware keeps the drive's files.
 
 Without reaching the button: copy a file named `BOOTSEL.TXT` containing the word `BOOTSEL` (in capitals) to the
 PICO5644 drive and the Pico restarts in BOOTSEL mode: its RP2350 drive appears and takes the
@@ -544,8 +545,9 @@ Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison wit
 ## USB ID
 
 The firmware uses the pid.codes **test** ID 1209:0001, which is for development only. A released version
-needs its own ID (for example a free PID from Raspberry Pi for RP2350 products,
-[raspberrypi/usb-pid](https://github.com/raspberrypi/usb-pid)); it is set in `src/drive.c`.
+needs its own ID: a PID from Raspberry Pi for RP2350 products
+([raspberrypi/usb-pid](https://github.com/raspberrypi/usb-pid)) has been applied for, and the first
+prebuilt release waits for it. The ID is set in `src/drive.c`.
 
 The USB serial number is the RP2350's chip ID from its OTP memory (16 hex digits), so every board
 has its own and several can be plugged in at once.
