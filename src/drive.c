@@ -421,9 +421,23 @@ static const char DEF_SETTINGS[] =
 
 // Our format: FAT16, 1 sector per cluster, 2048 root entries (128 sectors: ~900 long-named files), 2 FATs.
 #define ROOT_ENTRIES 2048
-static void format_disk(void) {
-    uint32_t root = ROOT_ENTRIES * 32 / SECTOR, fsz = 1;
-    for (int i = 0; i < 4; i++) fsz = ((NSECT - 1 - root - 2 * fsz) + 2) * 2 / SECTOR + 1;
+#define ROOT_SECS (ROOT_ENTRIES * 32 / SECTOR)
+static uint32_t fat_size(void) {
+    uint32_t fsz = 1;
+    for (int i = 0; i < 4; i++) fsz = ((NSECT - 1 - ROOT_SECS - 2 * fsz) + 2) * 2 / SECTOR + 1;
+    return fsz;
+}
+
+// Our FATs still in place (only the boot sector is broken)? Both copies start with the media
+// byte F8 and FF FF FF, and their first sectors match.
+static bool our_fats_intact(void) {
+    const uint8_t *a = sector_ptr(1), *b = sector_ptr(1 + fat_size());
+    return a[0] == 0xF8 && a[1] == 0xFF && a[2] == 0xFF && a[3] == 0xFF && !memcmp(a, b, SECTOR);
+}
+
+// boot_only: rewrite just the boot sector of our format, keeping the FATs, directory and files.
+static void format_disk(bool boot_only) {
+    uint32_t root = ROOT_SECS, fsz = fat_size();
     static uint8_t s[SECTOR];
     memset(s, 0, SECTOR);
     static const uint8_t head[11] = { 0xEB, 0x3C, 0x90, 'M', 'S', 'W', 'I', 'N', '4', '.', '1' };
@@ -442,6 +456,7 @@ static void format_disk(void) {
     memcpy(s + 43, "PICO5644   FAT16   ", 19);
     s[510] = 0x55; s[511] = 0xAA;
     sector_write(0, s);
+    if (boot_only) { drive_flush(); fs_mount(); return; }
     memset(s, 0, SECTOR);
     for (uint32_t lba = 1; lba < 1 + 2 * fsz + root; lba++) sector_write(lba, s);
     s[0] = 0xF8; s[1] = 0xFF; s[2] = 0xFF; s[3] = 0xFF;          // FAT16 entries 0 and 1
@@ -489,7 +504,8 @@ static void create_file(const char name83[11], const char *data, uint32_t len) {
 }
 
 void drive_init(void) {
-    if (!fs_mount() || fs.nfats < 1) format_disk();
+    if (!fs_mount() && our_fats_intact()) format_disk(true);   // repair a broken boot sector
+    if (!fs_mount()) format_disk(false);
     drive_file_t f;
     {
         if (!drive_find("CLOCK.TXT", &f))    create_file("CLOCK   TXT", DEF_CLOCK, sizeof DEF_CLOCK - 1);
@@ -573,11 +589,17 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buff
 bool tud_msc_is_writable_cb(uint8_t lun) { (void)lun; return true; }
 
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t bufsize) {
-    (void)lun;
     if (lba >= NSECT) return -1;
     static uint8_t s[SECTOR];
     memcpy(s, sector_ptr(lba), SECTOR);
     memcpy(s + offset, buffer, bufsize);
+    if (lba == 0) {                                        // the layout table and 55 AA stay ours
+        const uint8_t *cur = sector_ptr(0);
+        if (memcmp(s + 11, cur + 11, 36 - 11) || memcmp(s + 510, cur + 510, 2)) {
+            tud_msc_set_sense(lun, SCSI_SENSE_DATA_PROTECT, 0x27, 0x00);   // write protected
+            return -1;
+        }
+    }
     sector_write(lba, s);
     last_write_ms = changed_ms = to_ms_since_boot(get_absolute_time());
     changes_pending = true;
