@@ -469,7 +469,7 @@ static void format_disk(bool boot_only) {
 }
 
 // Create an 8.3 file (name already in "NAME    EXT" form) in contiguous free clusters.
-static void create_file(const char name83[11], const char *data, uint32_t len) {
+static void create_file(const char name83[11], const char *data, uint32_t len, uint8_t attr) {
     uint32_t need = (len + SECTOR * fs.spc - 1) / (SECTOR * fs.spc);
     uint16_t first = 0;
     for (uint16_t c = 2, run = 0; c < fs.nclusters + 2; c++) {        // first free run
@@ -494,7 +494,7 @@ static void create_file(const char name83[11], const char *data, uint32_t len) {
         memcpy(s, sector_ptr(lba), SECTOR);
         memset(s + o, 0, 32);
         memcpy(s + o, name83, 11);
-        s[o + 11] = 0x20;                                              // archive
+        s[o + 11] = attr;                                              // 0x20 archive, 0x08 label
         s[o + 16] = 0x21; s[o + 24] = 0x21;                            // dates: 1980-01-01
         s[o + 26] = need ? first & 0xFF : 0; s[o + 27] = need ? first >> 8 : 0;
         s[o + 28] = len & 0xFF; s[o + 29] = len >> 8; s[o + 30] = len >> 16;
@@ -503,19 +503,33 @@ static void create_file(const char name83[11], const char *data, uint32_t len) {
     }
 }
 
+// A volume label entry in the root directory (Windows' full format zeroes it with everything else).
+static bool has_label(void) {
+    for (uint32_t i = 0; i < fs.root_entries; i++) {
+        const uint8_t *e = sector_ptr(fs.root_start + i * 32 / SECTOR) + (i * 32) % SECTOR;
+        if (e[0] == 0) return false;                                   // end of the directory
+        if (e[0] != 0xE5 && (e[11] & 0x0F) != 0x0F && (e[11] & 0x08)) return true;
+    }
+    return false;
+}
+
 void drive_init(void) {
     if (!fs_mount() && our_fats_intact()) format_disk(true);   // repair a broken boot sector
     if (!fs_mount()) format_disk(false);
+    // FAT entries 0 and 1 (media byte F8, end marker): back if zeroed (a full format's zero-fill)
+    if (!fat_get(0)) fat_set(0, fs.fat16 ? 0xFFF8 : 0xFF8);
+    if (!fat_get(1)) fat_set(1, fs.fat16 ? 0xFFFF : 0xFFF);
+    if (!has_label()) create_file("PICO5644   ", NULL, 0, 0x08);
     drive_file_t f;
     {
-        if (!drive_find("CLOCK.TXT", &f))    create_file("CLOCK   TXT", DEF_CLOCK, sizeof DEF_CLOCK - 1);
-        if (!drive_find("SETTINGS.TXT", &f)) create_file("SETTINGSTXT", DEF_SETTINGS, sizeof DEF_SETTINGS - 1);
+        if (!drive_find("CLOCK.TXT", &f))    create_file("CLOCK   TXT", DEF_CLOCK, sizeof DEF_CLOCK - 1, 0x20);
+        if (!drive_find("SETTINGS.TXT", &f)) create_file("SETTINGSTXT", DEF_SETTINGS, sizeof DEF_SETTINGS - 1, 0x20);
         // VERSION.TXT: always the running firmware's; rewritten only when it differs (an update)
         static char cur[sizeof DEF_VERSION + 16];
         int n = drive_find("VERSION.TXT", &f) ? drive_read(&f, cur, sizeof cur) : -1;
         if (n != (int)sizeof DEF_VERSION - 1 || memcmp(cur, DEF_VERSION, n)) {
             if (n >= 0) drive_delete(&f);
-            create_file("VERSION TXT", DEF_VERSION, sizeof DEF_VERSION - 1);
+            create_file("VERSION TXT", DEF_VERSION, sizeof DEF_VERSION - 1, 0x20);
         }
     }
     drive_flush();
