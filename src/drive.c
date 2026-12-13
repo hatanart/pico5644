@@ -95,13 +95,18 @@ static int slot_find(int b) {
     return -1;
 }
 
+// Sectors outside the disk (only a broken boot sector or FAT points there) read as zeros and are
+// not written, so nothing outside the disk area of the flash is ever touched.
 static const uint8_t *sector_ptr(uint32_t lba) {
+    static const uint8_t zero[SECTOR];
+    if (lba >= NSECT) return zero;
     int i = slot_find(lba / 8);
     if (i >= 0) return cache[i] + (lba % 8) * SECTOR;
     return flash_ptr(DRIVE_OFFSET + lba * SECTOR);
 }
 
 static void sector_write(uint32_t lba, const uint8_t *data) {
+    if (lba >= NSECT) return;
     int b = lba / 8, i = slot_find(b);
     if (i < 0) {                                       // victim: empty, else a data block, else the oldest
         int v = -1;
@@ -154,8 +159,11 @@ static bool fs_mount(void) {
     if (!fs.spc || !fs.nfats || !fs.fat_secs || total > NSECT) return false;
     fs.root_start = fs.fat_start + fs.nfats * fs.fat_secs;
     fs.data_start = fs.root_start + (fs.root_entries * 32 + SECTOR - 1) / SECTOR;
+    if (fs.spc & (fs.spc - 1) || fs.data_start + fs.spc > total) return false;
     fs.nclusters = (total - fs.data_start) / fs.spc;
     fs.fat16 = fs.nclusters >= 4085;
+    if (fs.nclusters > 65524 || fs.fat_secs * SECTOR * 2 / (fs.fat16 ? 4 : 3) < fs.nclusters + 2)
+        return false;                                  // not FAT12/16, or the FAT is too short
     meta_blocks = (fs.data_start + 7) / 8;
     fs.ok = true;
     return true;
@@ -580,6 +588,7 @@ int32_t tud_msc_scsi_cb(uint8_t lun, uint8_t const scsi_cmd[16], void *buffer, u
     (void)buffer; (void)bufsize;
     switch (scsi_cmd[0]) {
     case 0x1E: return 0;                                   // prevent / allow medium removal
+    case 0x35: drive_flush(); return 0;                    // synchronize cache
     default:
         tud_msc_set_sense(lun, SCSI_SENSE_ILLEGAL_REQUEST, 0x20, 0x00);
         return -1;
