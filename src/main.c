@@ -1819,7 +1819,20 @@ static int read_dips(void) {
     return v;
 }
 
+// Safe start: after two watchdog restarts in a row (for example a file that makes the settings parser
+// or the teletext compiler hang at every start), the board starts without reading SETTINGS.TXT,
+// CLOCK.TXT or the .tti files, so the drive stays usable and the bad file can be deleted. The LED
+// blinks meanwhile; the next change on the drive, or a power cycle, ends it. 30 s of normal running
+// clears the count.
+typedef struct { uint32_t magic, count; } crash_count_t;
+static crash_count_t __uninitialized_ram(crashes);   // kept over a restart
+#define CRASH_MAGIC 0x48535243u
+static bool safe_start;
+
 int main(void) {
+    if (watchdog_enable_caused_reboot() && crashes.magic == CRASH_MAGIC) crashes.count++;
+    else { crashes.magic = CRASH_MAGIC; crashes.count = 0; }
+    safe_start = crashes.count >= 2;
     set_sys_clock_khz(135000, true);    // 5 x 27 MHz, exact from the 12 MHz crystal
     gpio_init(PIN_LED); gpio_set_dir(PIN_LED, GPIO_OUT); gpio_put(PIN_LED, 1);   // power-on light
     // Pico 2 GP23 = the on-board buck converter's power-save pin: high = PWM mode always. Less ripple
@@ -1840,8 +1853,13 @@ int main(void) {
     gpio_init(PIN_HSYNC); gpio_set_dir(PIN_HSYNC, GPIO_IN); gpio_disable_pulls(PIN_HSYNC);  // spare, not driven
     sleep_ms(2);
 
+    // Watchdog: if the firmware ever hangs (no video frames, no progress), it restarts after 8 s
+    // instead of staying stuck. Fed every frame and from the long jobs (indexing, copies). On from
+    // here, so a hang while reading the files is caught too (see safe_start).
+    watchdog_enable(8000, true);
+
     static settings_t boot_cfg;
-    if (drive_ok) { parse_settings(&boot_cfg); ovr_output = boot_cfg.output; ovr_ntsc = boot_cfg.lines; }
+    if (drive_ok && !safe_start) { parse_settings(&boot_cfg); ovr_output = boot_cfg.output; ovr_ntsc = boot_cfg.lines; }
     else boot_cfg.start = -1;
     if (drive_ok && boot_cfg.cs == CS_TOUR) { tour_secs = boot_cfg.cyc; tour_start(); }   // standard=all
     int dips = effective_dips(read_dips());     // SETTINGS.TXT output= / standard= replace SW1..SW3
@@ -1898,7 +1916,7 @@ int main(void) {
     gpio_pull_up(PIN_SDA); gpio_pull_up(PIN_SCL);   // weak; fit 4.7k external pull-ups too
 
     // Wait for the encoder to answer on either address; blink the LED meanwhile (wiring / power fault).
-    while (!adv_probe()) { gpio_xor_mask(1u << PIN_LED); sleep_ms(100); }
+    while (!adv_probe()) { gpio_xor_mask(1u << PIN_LED); sleep_ms(100); watchdog_update(); }
     gpio_put(PIN_LED, 1);                           // on: running
 
     static const int outmode[4] = { 0, 1, 2, 3 };
@@ -1906,15 +1924,11 @@ int main(void) {
     cur_mode = outmode[dips & 3];
     adv_set_output(cur_mode);
     if (drive_ok) {
-        apply_settings(); apply_clock(false);   // CLOCK.TXT: only a new save sets the clock
+        if (!safe_start) { apply_settings(); apply_clock(false); }   // CLOCK.TXT: only a new save sets the clock
         drive_set_write_hook(ttx_fill);                      // teletext stays fed during copies
         drive_usb_start();
-        apply_teletext();                                    // compiles the .tti files if they changed
+        if (!safe_start) apply_teletext();                   // compiles the .tti files if they changed
     }
-
-    // Watchdog: if the firmware ever hangs (no video frames, no progress), it restarts after 8 s
-    // instead of staying stuck. Fed every frame and from the long jobs (indexing, copies).
-    watchdog_enable(8000, true);
     uint32_t last_sec = 0xFFFFFFFF;
     int std_change = 0;
     int sw4 = dips & 8, btn_frames = 0;
@@ -1923,6 +1937,8 @@ int main(void) {
         frame_flag = false;
         watchdog_update();
         led_tick();
+        if (safe_start) gpio_put(PIN_LED, time_us_64() >> 19 & 1);              // ~1 Hz blink
+        else if (crashes.count && time_us_64() > 30000000) crashes.count = 0;  // running fine
         {   // what a watchdog restart brings back (see PAT_MAGIC)
             volatile uint32_t *ws = watchdog_hw->scratch;
             uint32_t now = wall_secs();
@@ -1931,6 +1947,7 @@ int main(void) {
         uint32_t sec = wall_secs();
         if (drive_take_changes()) {                     // the computer has written to the drive
             check_bootsel_file();
+            if (safe_start) { safe_start = false; gpio_put(PIN_LED, 1); }
             apply_clock(true); apply_settings(); apply_teletext();
         }
         if (is_ntsc) {

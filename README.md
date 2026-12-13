@@ -42,7 +42,7 @@ than a DAC-driven generator: real sine-shaped subcarrier on a scope.
 | SW3 | OFF 625 lines (PAL), ON 525 lines (NTSC); switches live (a few black frames) |
 | SW4 | pattern at power-up: OFF PM5644, ON FuBK (625) / SMPTE bars (525); flipping it jumps there |
 | BOOTSEL (on the Pico) | next pattern |
-| Pico LED | on while the generator runs; blinks once (0.2 s off) when it has read a changed `SETTINGS.TXT`, also at power-up; blinks steadily while the encoder does not answer on I²C |
+| Pico LED | on while the generator runs; blinks once (0.2 s off) when it has read a changed `SETTINGS.TXT`, also at power-up; blinks fast while the encoder does not answer on I²C; blinks slowly (about 1 Hz) in safe start, see [USB drive](#usb-drive) |
 
 `output=`, `standard=` and `start_pattern=` in `SETTINGS.TXT` replace SW1/SW2, SW3 and SW4 (at power-up);
 `off` leaves the switch in charge.
@@ -234,6 +234,13 @@ eject) after copying. Set the clock from a shell:
 ```
 date '+%Y-%m-%d %H:%M:%S' > /media/$USER/PICO5644/CLOCK.TXT && sync
 ```
+
+The drive's layout is fixed: formatting it from the computer fails with a write error (delete the
+files instead). A damaged boot sector is repaired at power-up; if the FAT is damaged too, the drive is
+formatted and the default files come back. **Safe start:** if the firmware hangs twice in a row (the
+watchdog restarts it after 8 s), it starts without reading `SETTINGS.TXT`, `CLOCK.TXT` or the `.tti`
+files, and the LED blinks slowly. The drive works, so a file that caused it can be deleted or fixed;
+the next change on the drive, or a power cycle, ends safe start.
 
 ### SETTINGS.TXT
 
