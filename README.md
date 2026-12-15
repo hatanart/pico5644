@@ -302,6 +302,11 @@ SOURCE button while teletext is on.
 
 ## Hardware
 
+**Order it:** the board is shared on PCBWay as
+[pico5644: PM5644 / FuBK test pattern generator for analogue TVs](https://www.pcbway.com/project/shareproject/pico5644_PM5644_FuBK_test_pattern_generator_for_analogue_TVs_2e198cc2.html),
+with the gerbers, BOM and placement files for PCB + assembly (rev 1, as tested). Flash the firmware
+yourself afterwards (see [Building](#building)).
+
 The KiCad project (schematic, PCB, production files) is in `hardware/`. It needs **KiCad 10**; older
 versions cannot open the files. The schematic as a PDF: [hardware/pico5644-schematic.pdf](hardware/pico5644-schematic.pdf).
 
