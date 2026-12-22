@@ -8,6 +8,7 @@
 #include "tusb.h"
 #include "pico/unique_id.h"
 #include "drive.h"
+#include "version.h"                   // PICO5644_BUILD, PICO5644_DATE (made by tools/version.cmake)
 
 #define SECTOR      512u
 #define NSECT       (DRIVE_BYTES / SECTOR)            // 6400
@@ -303,7 +304,7 @@ int drive_read(const drive_file_t *f, char *buf, int max) {
 
 // ---------- Our own format and the default files ----------
 static const char DEF_VERSION[] =
-    "pico5644 firmware " PICO5644_VERSION ", built " __DATE__ "\r\n"
+    "pico5644 firmware " PICO5644_VERSION " (" PICO5644_BUILD "), built " PICO5644_DATE "\r\n"
     "https://github.com/hatanart/pico5644\r\n"
     "(Written by the firmware at power-up; editing it changes nothing.)\r\n";
 
@@ -414,6 +415,11 @@ static const char DEF_SETTINGS[] =
     "component_levels=700\r\n"
     "component_setup=off\r\n"
     "#\r\n"
+    "# Snow: an old TV with no station (non-interlaced noise, no colour, hiss instead of the tone),\r\n"
+    "# e.g. for film and stage props. While on, the BOOTSEL button and SW4 change nothing; teletext\r\n"
+    "# and wss keep their own settings (turn them off for a real \"no station\").\r\n"
+    "snow=off\r\n"
+    "#\r\n"
     "# Expert: ADV7391 register overrides on top of everything else, comma separated:\r\n"
     "#   reg=value (set), reg|bits (OR), reg&mask (AND); hex 0x.. or decimal.\r\n"
     "#   Example: adv_regs=0x84|0x40   (the encoder's own colour bars)\r\n"
@@ -513,6 +519,21 @@ static bool has_label(void) {
     return false;
 }
 
+// VERSION.TXT: the running firmware's, plus a line from the caller (the encoder's revision); rewritten
+// only when it differs (an update, another board's chip). Called once the encoder has answered.
+void drive_write_version(const char *extra) {
+    static char want[sizeof DEF_VERSION + 96], cur[sizeof want + 16];
+    int w = snprintf(want, sizeof want, "%s%s", DEF_VERSION, extra);
+    if (w >= (int)sizeof want) w = sizeof want - 1;
+    drive_file_t f;
+    int n = drive_find("VERSION.TXT", &f) ? drive_read(&f, cur, sizeof cur) : -1;
+    if (n != w || memcmp(cur, want, n)) {
+        if (n >= 0) drive_delete(&f);
+        create_file("VERSION TXT", want, w, 0x20);
+        drive_flush();
+    }
+}
+
 void drive_init(void) {
     if (!fs_mount() && our_fats_intact()) format_disk(true);   // repair a broken boot sector
     if (!fs_mount()) format_disk(false);
@@ -524,13 +545,6 @@ void drive_init(void) {
     {
         if (!drive_find("CLOCK.TXT", &f))    create_file("CLOCK   TXT", DEF_CLOCK, sizeof DEF_CLOCK - 1, 0x20);
         if (!drive_find("SETTINGS.TXT", &f)) create_file("SETTINGSTXT", DEF_SETTINGS, sizeof DEF_SETTINGS - 1, 0x20);
-        // VERSION.TXT: always the running firmware's; rewritten only when it differs (an update)
-        static char cur[sizeof DEF_VERSION + 16];
-        int n = drive_find("VERSION.TXT", &f) ? drive_read(&f, cur, sizeof cur) : -1;
-        if (n != (int)sizeof DEF_VERSION - 1 || memcmp(cur, DEF_VERSION, n)) {
-            if (n >= 0) drive_delete(&f);
-            create_file("VERSION TXT", DEF_VERSION, sizeof DEF_VERSION - 1, 0x20);
-        }
     }
     drive_flush();
     // Erase the free space now, before the video starts: 4 KB blocks whose sectors are all free

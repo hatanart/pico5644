@@ -11,7 +11,7 @@ Usage: make_ttx_pages.py <output .h> <TEST25 page file> [folder with *.tti (and 
   firmware makes the header). Rows 26, 28 and 27 with designation 4+ (level 1.5 / 2.5
   enhancements) are sent as triplet packets (Hamming 24/18).
 - PS flags: C4 erase 0x4000, C5 0x0001, C6 0x0002, C7 0x0004, C8 0x0008, C9 0x0010, C10 0x0020,
-  C12-C14 0x0200 / 0x0100 / 0x0080. Parallel magazine mode (C11 = 0) always.
+  C12-C14 0x0080 / 0x0100 / 0x0200. Parallel magazine mode (C11 = 0) always.
 - Header: vbit.conf's header_template if the folder has one (32 characters: %%# page number,
   %H %M %S uptime clock (markers 0x81..0x84 in the output); the date fields are filled with the date this script ran), else
   "PICO5644 TEXT <page>  hh:mm:ss".

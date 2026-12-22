@@ -6,7 +6,7 @@ Usage: make_blocks.py <src folder> <output .h>
 Reads pattern_data.h (make_pattern.py: PM5644 EPROM data) and fubk_data.h (make_fubk.py:
 PT8631 data) and writes them as: unique 48-byte blocks (24 samples, Cb Y Cr Y), unique rows of 30
 block numbers, and a map frame row -> row. Frame row y = field line y >> 1 of field y & 1 (525:
-field 2 holds the top line); FuBK has 2 frames (anti-PAL), 576 rows each.
+field 2 holds the top line). PAL PM5644 and FuBK have 2 frames (anti-PAL), 576 rows each.
 """
 import os
 import re
@@ -34,10 +34,11 @@ def pm5644(p):
     pl, pr = define(P + '_PAD_L_BYTES'), define(P + '_PAD_R_BYTES')
     centre = arr(p + '_centre').reshape(-1, cb)
     edge = arr(p + '_edge').reshape(-1, el + er)
-    lc, le = arr(p + '_line_centre').reshape(2, nrec), arr(p + '_line_edge').reshape(2, nrec)
+    lc, le = arr(p + '_line_centre').reshape(-1, nrec), arr(p + '_line_edge').reshape(-1, nrec)
     rows = []
-    for y in range(2 * nrec):                    # 525: field 2 (table 1) on the even rows
-        t, r = (y & 1) ^ (p == 'ntsc'), y >> 1
+    for y in range(len(lc) * nrec):              # frame by frame; 525: field 2 (table 1) on the even rows
+        fr, yy = divmod(y, 2 * nrec)
+        t, r = 2 * fr + ((yy & 1) ^ (p == 'ntsc')), yy >> 1
         e = edge[le[t, r]]
         line = np.concatenate([np.tile([128, 16], pl // 2), e[:el], centre[lc[t, r]], e[el:],
                                np.tile([128, 16], pr // 2)])

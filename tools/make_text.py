@@ -57,7 +57,7 @@ def pm5644_luma(p):
     pl, pr = define(P + '_PAD_L_BYTES'), define(P + '_PAD_R_BYTES')
     centre = arr(p + '_centre').reshape(-1, cb)
     edge = arr(p + '_edge').reshape(-1, el + er)
-    lc, le = arr(p + '_line_centre').reshape(2, nrec), arr(p + '_line_edge').reshape(2, nrec)
+    lc, le = arr(p + '_line_centre').reshape(-1, nrec)[:2], arr(p + '_line_edge').reshape(-1, nrec)[:2]   # frame 1 (luma is the same in both)
     rows = []
     for y in range(2 * nrec):                    # 525: field 2 (table 1) on the even rows
         t, r = (y & 1) ^ (p == 'ntsc'), y >> 1

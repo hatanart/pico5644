@@ -3,14 +3,14 @@
 # Usage: make_pattern.py <PTV_Preservation/PM5644 folder> <output .h>
 #
 # Decoded structure (both units):
-#  - 4 luma ROMs interleaved, 2+2 chroma ROMs interleaved, 128-byte rows.
+#  - 4 luma ROMs interleaved (+ 1 ROM with the 2 LSBs: 10-bit luma), 2+2 chroma ROMs interleaved, 128-byte rows.
 #  - Line tables in the control EPROM (8051 code, 59371 / 59401): per field records (ctrl, edge_row,
 #    centre_row); ctrl bits 0/1 = low row bits, bits 6/7 = flags for the pattern hardware.
 #  - The line order follows the EPROM's own code (docs/pm5644-line-timing.md): per field a
 #    timer counts lines from the field interrupt and writes, line by line, a constant, the two
-#    table header records (one of them flagged) and then the rest of the table as a stream.
-#    Field interleave from the picture (smoothest frame), the flagged records fall just outside the
-#    picture and the black constants exactly on the half lines (PAL 23 / 623, NTSC 283 / 263).
+#    table header records and the rest of the table as a stream. One header record per field is
+#    flagged: it is the half line (C0h right half: PAL 23, NTSC 283; 80h left half: PAL 623, NTSC 263).
+#    Field interleave from the picture (smoothest frame).
 #    PAL: centred on the 576-row frame (cross rows 287-288). NTSC: half a line low (cross rows
 #    243-244 of 486), as the original. Not compared with a real PM5644 output (?).
 import sys, glob, os
@@ -19,31 +19,34 @@ import numpy as np
 base, out = sys.argv[1], sys.argv[2]
 
 STD = {
-    'pal': dict(dir='PM5644G00', rows=512, y=('56191', '56201', '56211', '56221'), u=('56261', '56271'), v=('56241', '56251'),
-                fw='59371', tables=(0x6E26, 0x718C), nrec=288, black=181, white=41, vsign=1,
+    'pal': dict(dir='PM5644G00', rows=512, y=('56191', '56201', '56211', '56221'), u=('56261', '56271'), v=('56241', '56251'), yl='56231',
+                fw='59371', tables=(0x6E26, 0x718C, 0x74F2, 0x7858), nrec=288, half=(418, 578), black=724, white=164, vsign=1, lead=2,
                 pad_l=10, edge_l=(146, 256), centre=480, edge_r=(256, 368), pad_r=8),
-    'ntsc': dict(dir='PM5644M00', rows=410, y=('56741', '56751', '56761', '56771'), u=('56811', '56821'), v=('56791', '56801'),
-                 fw='59401', tables=(0x5E90, 0x616F), nrec=243, black=170, white=38, vsign=-1,
+    'ntsc': dict(dir='PM5644M00', rows=410, y=('56741', '56751', '56761', '56771'), u=('56811', '56821'), v=('56791', '56801'), yl='56781',
+                 fw='59401', tables=(0x5E90, 0x616F), nrec=243, half=(388, 534), black=681, white=153, vsign=-1, lead=3,
                  pad_l=4, edge_l=(136, 256), centre=512, edge_r=(256, 336), pad_r=4),
 }
 
 
-def field_lines(name, fw, tables):
+def field_lines(name, fw, a, b):
     """The picture lines of each field, top to bottom, as the EPROM code plays them (records 0..):
-    PAL field 1 (lines 23..310): black 43 FD 02, rec 0, rec 2..287 (rec 1 goes on line 311, flagged);
-    PAL field 2 (lines 336..623): rec 1, rec 2..287, black 42 00 03 (rec 0 on line 335, flagged).
-    NTSC field 1 (lines 21..263): rec 1, rec 2..242, black 42 00 03 (rec 0 on line 20, flagged);
-    NTSC field 2 (lines 283..525): black 41 05 02, rec 0, rec 2..242 (rec 1 after 525, flagged)."""
-    r = lambda t, k: fw[t + 3 * k:t + 3 * k + 3]
-    a, b = tables
-    if name == 'pal':
-        return ([b'\x43\xfd\x02', r(a, 0)] + [r(a, k) for k in range(2, 288)],
-                [r(b, 1)] + [r(b, k) for k in range(2, 288)] + [b'\x42\x00\x03'])
-    return ([r(a, 1)] + [r(a, k) for k in range(2, 243)] + [b'\x42\x00\x03'],
-            [b'\x41\x05\x02', r(b, 0)] + [r(b, k) for k in range(2, 243)])
+    PAL field 1 (lines 23..310): rec 0 flagged C0h (right half line), rec 1, rec 2..287;
+    PAL field 2 (lines 336..623): rec 0, rec 2..287, rec 1 flagged 80h (left half line);
+    NTSC field 1 (lines 21..263): rec 0, rec 2..242, rec 1 flagged 80h (left half line);
+    NTSC field 2 (lines 283..525): rec 0 flagged C0h (right half line), rec 1, rec 2..242."""
+    r = lambda t, k, flag=0: bytes([fw[t + 3 * k] | flag]) + fw[t + 3 * k + 1:t + 3 * k + 3]
+    last = 288 if name == 'pal' else 243
+    right = lambda t: [r(t, 0, 0xC0), r(t, 1)] + [r(t, k) for k in range(2, last)]      # starts with a half line
+    left = lambda t: [r(t, 0)] + [r(t, k) for k in range(2, last)] + [r(t, 1, 0x80)]    # ends with a half line
+    return (right(a), left(b)) if name == 'pal' else (left(a), right(b))
 
 
-# tables[0] = field with F=0 in the BT.656 stream (field 1, PAL lines 23..310)
+# tables[0] = field with F=0 in the BT.656 stream (field 1, PAL lines 23..310). PAL has 4 tables:
+# 2 frames, as the PM5644 plays fields 1-4. Frame 2 differs only in ctrl bit 1 (the edge row variant)
+# on the anti-PAL lines, the two variants differing only in the sign of V in the anti-PAL box: so the
+# box's V flips line by line against the PAL switch in both frames, and frame 2 keeps that in step
+# with the switch, which flips from frame to frame (625 lines: odd). Played as 1 frame, the
+# transmitted anti-PAL signal would invert every frame; the original repeats it.
 
 clip = lambda a: np.clip(np.round(a), 1, 254).astype(np.uint8)   # BT.656 forbids 0x00/0xFF
 
@@ -54,34 +57,71 @@ for name, s in STD.items():
     d = os.path.join(base, s['dir'], 'ROM_Dumps')
     n = s['rows'] * 128
     L = lambda k: np.frombuffer(open(glob.glob(os.path.join(d, '*' + k + '*'))[0], 'rb').read()[:n], np.uint8)
-    Y = np.stack([L(k) for k in s['y']], -1).reshape(s['rows'], 512).astype(float)
+    # Luma is 10-bit: the 4 interleaved ROMs give the 8 MSBs, the LSB ROM the 2 extra bits of all four
+    # samples of a word (bits k + 4 and k for sample k, as patterngen found from the schematic's
+    # 74HC153; checked here: with it slow luma ramps stay monotonic, other layouts zig-zag).
+    Ym = np.stack([L(k) for k in s['y']], -1).astype(int)
+    lsb = L(s['yl']).astype(int)[:, None]
+    k = np.arange(4)
+    Y = (Ym << 2 | ((lsb >> (4 + k)) & 1) << 1 | ((lsb >> k) & 1)).reshape(s['rows'], 512).astype(float)
     U = np.stack([L(k) for k in s['u']], -1).reshape(s['rows'], 256).astype(float)
     V = np.stack([L(k) for k in s['v']], -1).reshape(s['rows'], 256).astype(float)
     fw = open(glob.glob(os.path.join(d, '*' + s['fw'] + '*'))[0], 'rb').read()
 
     sc = s['black'] - s['white']
     Yc = clip(16 + 219 / sc * (s['black'] - Y))
-    Cb = clip(128 + 224 * 0.564 / 0.493 / sc * (128 - U))
-    Cr = clip(128 + s['vsign'] * 224 * 0.713 / 0.877 / sc * (128 - V))
+    sc8 = sc / 4                                       # chroma ROM steps = 8-bit luma steps (one DAC reference)
+    Cbf = 128 + 224 * 0.564 / 0.493 / sc8 * (128 - U)
+    Crf = 128 + s['vsign'] * 224 * 0.713 / 0.877 / sc8 * (128 - V)
 
-    def inter(row, lo, hi):
-        o = []
-        for x in range(lo, hi, 2):
-            o += [Cb[row, x // 2], Yc[row, x], Cr[row, x // 2], Yc[row, x + 1]]
-        return o
+    # The ROM's chroma leads its luma by 2 (PAL) / 3 (NTSC) luma samples, to make up for the
+    # PM5644's own analog chroma filters. The ADV7391 has no such delay: kept, chroma came out
+    # 150 / 230 ns early (scoped 2026-12-22; in RGB a bump on G at the yellow-cyan edge). So each
+    # line's chroma is delayed by 1 / 1.5 chroma samples (NTSC: the mean of two neighbours), in the
+    # order the PM5644 plays it (edge row from its left part, centre row, edge row's right part),
+    # so a fragment's first samples come from the one before it. Rows are then shared by content.
+    d = s['lead'] / 2
+    lo, hi = s['edge_l']; ro, rh = s['edge_r']
+    def line(cr, er):
+        idx = [(er, x // 2) for x in range(lo - 4, hi, 2)] + [(cr, x // 2) for x in range(0, s['centre'], 2)] + \
+              [(er, x // 2) for x in range(ro, rh, 2)]
+        ys = [(er, x) for x in range(lo, hi)] + [(cr, x) for x in range(s['centre'])] + [(er, x) for x in range(ro, rh)]
+        out = []
+        for C in (Cbf, Crf):
+            c = np.array([C[r, k] for r, k in idx])
+            j = np.arange(len(c))
+            c = (c[np.clip(j - int(np.floor(d)), 0, None)] + c[np.clip(j - int(np.ceil(d)), 0, None)]) / 2
+            out.append(clip(c[2:]))                    # drop the two samples of history before edge_l
+        cb_, cr_ = out
+        yv = [Yc[r, x] for r, x in ys]
+        b = []
+        for k in range(len(yv) // 2):
+            b += [cb_[k], yv[2 * k], cr_[k], yv[2 * k + 1]]
+        nl, nc = 2 * (hi - lo), 2 * s['centre']
+        return b[:nl] + b[nl + nc:], b[nl:nl + nc]       # edge (left + right), centre
 
-    recs = field_lines(name, fw, s['tables'])         # [field 1, field 2]
+    T = s['tables']
+    recs = [f for i in range(0, len(T), 2) for f in field_lines(name, fw, T[i], T[i + 1])]   # [field 1, field 2] per frame
     assert all(len(t) == s['nrec'] for t in recs)
     cid, eid, lines = {}, {}, []
     for t in recs:
         l = []
         for c, e, v in t:
             cr, er = 2 * v + (c & 1), 2 * e + ((c >> 1) & 1)
-            cid.setdefault(cr, len(cid)); eid.setdefault(er, len(eid))
-            l.append((cid[cr], eid[er]))
+            ed, ce = line(cr, er)
+            if c & 0x80:                               # half line: the GALs blank the other half (and
+                h0, h1 = (0, s['half'][1]) if c & 0x40 else (s['half'][0], 9999)   # its mid-line sync pulse)
+                n1 = 2 * (s['edge_l'][1] - s['edge_l'][0])
+                xe = lambda i: s['edge_l'][0] + i // 2 if i < n1 else s['centre'] + s['edge_r'][0] + (i - n1) // 2
+                blank = (128, int(clip(16 + 219 / sc * (s['black'] - 724))))           # 724 = blanking level
+                ed = [blank[i & 1] if h0 <= xe(i) < h1 else q for i, q in enumerate(ed)]
+                ce = [blank[i & 1] if h0 <= 256 + i // 2 < h1 else q for i, q in enumerate(ce)]
+            ce, ed = bytes(int(x) for x in ce), bytes(int(x) for x in ed)
+            cid.setdefault(ce, len(cid)); eid.setdefault(ed, len(eid))
+            l.append((cid[ce], eid[ed]))
         lines.append(l)
-    cdata = [inter(r, 0, s['centre']) for r in cid]
-    edata = [inter(r, *s['edge_l']) + inter(r, *s['edge_r']) for r in eid]
+    cdata = list(cid)
+    edata = list(eid)
     cb, el, er_ = 2 * s['centre'], 2 * (s['edge_l'][1] - s['edge_l'][0]), 2 * (s['edge_r'][1] - s['edge_r'][0])
     assert 2 * s['pad_l'] + el + cb + er_ + 2 * s['pad_r'] == 1440
 
@@ -95,9 +135,9 @@ for name, s in STD.items():
     f.write(f'static const uint8_t {name}_edge[{len(edata)} * {el + er_}] = {{\n')
     for r in edata: f.write(','.join(str(int(x)) for x in r) + ',\n')
     f.write('};\n')
-    f.write(f'static const uint16_t {name}_line_centre[2][{s["nrec"]}] = {{\n' +
+    f.write(f'static const uint16_t {name}_line_centre[{len(T)}][{s["nrec"]}] = {{\n' +
             ',\n'.join('{' + ','.join(str(a) for a, b in l) + '}' for l in lines) + '};\n')
-    f.write(f'static const uint8_t {name}_line_edge[2][{s["nrec"]}] = {{\n' +
+    f.write(f'static const uint8_t {name}_line_edge[{len(T)}][{s["nrec"]}] = {{\n' +
             ',\n'.join('{' + ','.join(str(b) for a, b in l) + '}' for l in lines) + '};\n\n')
     print(name, 'centre rows', len(cdata), 'edge rows', len(edata), 'bytes', len(cdata) * cb + len(edata) * (el + er_))
 f.close()

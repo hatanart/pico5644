@@ -93,7 +93,7 @@ static const uint8_t *blk_ram;
 static const uint16_t *tab_ram, *map_ram;
 static int blk_rows, blk_frames;           // frame rows per frame (576 / 486), frames (FuBK: 2)
 static bool burst_off;                     // pattern without colour burst (ADV7391 0x84 bit 5)
-static int fubk_frame;                     // 0/1: the two anti-PAL frames alternate
+static int fubk_frame;                     // 0/1: the two anti-PAL frames alternate (FuBK, PAL PM5644)
 static const std_t *S;
 static bool is_ntsc;
 
@@ -107,6 +107,17 @@ static volatile bool frame_flag;        // set once per frame by the video IRQ
 static volatile bool blank_video;       // black picture (sync stays) while a pattern is loaded
 #define PAT_PICTURE (2 + XP_N)          // the non-interlaced 256-colour picture (picture_data.h)
 #define N_PATTERNS (3 + XP_N)           // 0 = PM5644, 1 = PAL: FuBK / NTSC: SMPTE bars, 2.. = extra_patterns.h
+// Snow (SETTINGS.TXT snow=on, a movie-prop extra): no-signal noise, non-interlaced, no burst, hiss on the audio.
+#define PAT_SNOW N_PATTERNS             // not in the BOOTSEL cycle: only through snow=on
+#define SHOWN(p) (snow_cfg ? PAT_SNOW : (p))
+static bool snow_cfg;                   // SETTINGS.TXT snow
+static volatile bool snow_mode;         // snow on air (IRQ: noise lines, hiss)
+static uint32_t snow_rng = 0x5644A5A5u;
+#define AUDIO_WRAP  1350
+#define AUDIO_STEPS 100
+static uint32_t audio_tab[AUDIO_STEPS];
+static volatile int hiss_gain;          // audio level x 584: hiss std = level x 1/4 of full scale
+static int hiss_i;
 #define PAT_MAGIC 0x50415455u           // watchdog scratch[0]: [1] = pattern, [2] = clock (s), [3] = check;
                                         // they survive a watchdog restart, not a power-off
 static const uint8_t *pic_ram;          // picture rows (1440 bytes each) in the pool
@@ -408,7 +419,13 @@ static void __not_in_flash_func(build_line_inner)(uint8_t *b, int line) {
     uint8_t *a = b + 8 + hb;
     if (line == 1) fubk_frame ^= 1;
     if (idx < 0 || blank_video) { fill_blank(a, 1440); return; }
-    if (S->prog) { copy_words(a, pic_ram + idx * 1440, 1440); return; }
+    if (S->prog) {
+        if (snow_mode) {   // snow: a random stretch of the noise field in the pool (whole Cb Y Cr Y words)
+            uint32_t x = snow_rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; snow_rng = x;
+            copy_words(a, pool + (x % (POOL_BYTES / 4 - 360)) * 4, 1440);
+        } else copy_words(a, pic_ram + idx * 1440, 1440);
+        return;
+    }
     int y = 2 * idx + (f ^ is_ntsc);             // frame row; 525: field 2 holds the top picture line
     if (use_blocks) {
         int fr = blk_frames > 1 ? fubk_frame : 0;
@@ -478,11 +495,26 @@ static void __not_in_flash_func(dma_irq)(void) {
         if (dma_hw->ints0 & (1u << dma_ch[k])) {
             dma_hw->ints0 = 1u << dma_ch[k];
             int l = next_line[k];
+            // The read address first: should building the line ever take longer than a line, the
+            // chained DMA then sends this buffer half built, never the memory after it (a broken
+            // timing stream would make the TV or scaler lose lock).
+            dma_channel_set_read_addr(dma_ch[k], linebuf[k], false);
             build_line((uint8_t *)linebuf[k], l);
             if (l == 40) frame_flag = true;      // after NTSC line 21 of field 1
             next_line[k] = ((l - 1 + 2) % S->lines) + 1;   // each buffer carries every other line
-            dma_channel_set_read_addr(dma_ch[k], linebuf[k], false);
         }
+    }
+    if (snow_mode) {   // hiss: 7 new samples per line (109 / 110 k/s) into the 100 kHz audio table, faster
+                       // than the audio DMA reads it, so no sample is played twice (no 1 kHz buzz)
+        uint32_t x = snow_rng; int g = hiss_gain, i = hiss_i;
+        for (int n = 0; n < 7; n++) {
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            int r = (int)((x & 255) + (x >> 8 & 255) + (x >> 16 & 255) + (x >> 24)) - 510;   // ~Gaussian, std 148
+            int v = AUDIO_WRAP / 2 + (r * g >> 8);
+            audio_tab[i] = v < 1 ? 1 : v > AUDIO_WRAP - 1 ? AUDIO_WRAP - 1 : v;
+            if (++i == AUDIO_STEPS) i = 0;
+        }
+        snow_rng = x; hiss_i = i;
     }
 }
 
@@ -640,7 +672,7 @@ static void ttx_header_raw(uint8_t *p, int page, int sc, int ps, bool c4) {
     p[6] = HAM8[sc >> 8 & 15];
     p[7] = HAM8[(sc >> 12 & 3) | (ps & 0x0001 ? 4 : 0) | (ps & 0x0002 ? 8 : 0)];          // C5, C6
     p[8] = HAM8[(ps >> 2) & 15];                                                          // C7..C10
-    p[9] = HAM8[(ttx_parallel ? 0 : 1) | (ps & 0x0200 ? 2 : 0) | (ps & 0x0100 ? 4 : 0) | (ps & 0x0080 ? 8 : 0)];   // C11 serial / parallel, C12..C14
+    p[9] = HAM8[(ttx_parallel ? 0 : 1) | (ps & 0x0080 ? 2 : 0) | (ps & 0x0100 ? 4 : 0) | (ps & 0x0200 ? 8 : 0)];   // C11 serial / parallel, C12..C14 (as vbit2: German C14)
     uint32_t t = ttx_secs, h = t / 3600 % 24, m = t / 60 % 60, sec = t % 60;
     int y, mo, d;
     civil_from_days(t / 86400, &y, &mo, &d);
@@ -690,12 +722,14 @@ static char station[21];                      // SETTINGS.TXT station: name in p
 // 100..899: 0 none, 4 block page, 6 group page, 8 normal page) and AIT on page 1F2 (titles of the
 // block and group pages, from the .tti files' DE lines), sent at the start of every carousel
 // cycle. Block = first page of each hundred, group = first page of each ten. (Layout as zvbi
-// decodes TOP; hex pages are not in TOP.)
+// decodes TOP; hex pages are not in TOP.) Not when the drive has its own page 1F0 (a captured
+// service's TOP: two basic TOP tables on one page number would clash).
 #define TOP_AIT_MAX 46
 static uint8_t top_btt[800];
 static struct { uint16_t page; char title[12]; } top_ait[TOP_AIT_MAX];
 static int top_nait;
 static bool top_due;
+static bool top_own;                          // the pages include 1F0: no generated TOP
 
 static int top_index(int page) {              // page 0x100..0x899, decimal digits only -> 0..799
     int m = page >> 8, t = page >> 4 & 15, u = page & 15;
@@ -712,8 +746,10 @@ static void top_title(int pi, const ttxc_page_t *pg, char *out) {
 static void top_build(void) {
     memset(top_btt, 0, sizeof top_btt);
     top_nait = 0;
+    top_own = false;
     const ttxc_page_t *pg = ttx_drv ? TTXC_FIRST(ttx_idx) : NULL;
     for (int i = 0; i < ttx_np; i++, pg = ttx_drv ? TTXC_NEXT(pg) : NULL) {
+        if ((ttx_drv ? pg->page : blob_page(i)->page) == 0x1F0) top_own = true;
         int k = top_index(ttx_drv ? pg->page : blob_page(i)->page);
         if (k >= 0) top_btt[k] = 8;
     }
@@ -732,7 +768,7 @@ static void top_build(void) {
         top_title(i, pg, top_ait[top_nait].title);
         top_nait++;
     }
-    top_due = true;
+    top_due = !top_own;
 }
 
 static void top_link(uint8_t *d, int page, int type) {     // 8 nibbles: page, subcode 0000, type
@@ -915,10 +951,10 @@ static void ttx_page_packet(uint8_t *p) {
             if (next_in_mag(ttx_mag, &ttx_pi, &ttx_pg)) {         // a pass of this magazine done
                 ttx_ctx_t *c = &ttx_ctx[ttx_mag];
                 c->weight = c->sent; c->sent = 0;
-                if (ttx_mag == page_mag(0, ttx_drv ? pg_at(0) : NULL)) top_due = true;
+                if (ttx_mag == page_mag(0, ttx_drv ? pg_at(0) : NULL)) top_due = !top_own;
             }
         } else {
-            if (++ttx_pi >= ttx_np) { ttx_pi = 0; top_due = true; }
+            if (++ttx_pi >= ttx_np) { ttx_pi = 0; top_due = !top_own; }
             if (ttx_drv) ttx_pg = pg_at(ttx_pi);
         }
         if (ttx_drv && drive_busy()) { ttx_pause_header(p); return; }   // copying: pause between pages
@@ -1047,7 +1083,10 @@ static void adv_write(uint8_t reg, uint8_t val);
 static void cc_frame(void) {             // call once per frame, after line 21 of field 1
     uint8_t a = 0x80, b = 0x80;
     if (cc_i < cc_n) { a = cc_q[cc_i][0]; b = cc_q[cc_i][1]; cc_i++; }
-    adv_write(0x93, a);                  // first byte on line 21 (?)
+#ifdef CC_SCOPE_TEST                     // scope build: a fixed pair that shows byte and bit order on line 21
+    a = 0x01; b = 0x7F;                  // both odd parity already; as sent first: 1 0000000, then 1111111 0
+#endif
+    adv_write(0x93, a);                  // first byte on line 21, LSB first (scoped 2026-12-21)
     adv_write(0x94, b);
 }
 
@@ -1055,13 +1094,14 @@ static void cc_frame(void) {             // call once per frame, after line 21 o
 // PWM at 135 MHz / 1350 = 100 kHz exactly. DMA writes one sample per PWM period from a
 // 100-entry sine table, so the tone is exactly 1 kHz and locked to the same crystal as the video.
 // The DMA writes the slice's 32-bit compare register; channel A (low half) drives GP12.
-#define AUDIO_WRAP  1350
-#define AUDIO_STEPS 100
-static uint32_t audio_tab[AUDIO_STEPS];
 static uint32_t *audio_tab_ptr = audio_tab;
 
 // Level 0..1 of full scale (0 = silence). The DMA keeps reading the table, so this works live.
+static float audio_level_cur = AUDIO_LEVEL;
 static void audio_set(float level) {
+    audio_level_cur = level;
+    hiss_gain = (int)(level * 584);
+    if (snow_mode) return;                          // the hiss fills the table
     for (int i = 0; i < AUDIO_STEPS; i++) {
         float v = sinf(2.0f * 3.14159265f * i / AUDIO_STEPS);
         uint32_t d = (uint32_t)(AUDIO_WRAP / 2 + v * level * (AUDIO_WRAP / 2) + 0.5f);
@@ -1273,6 +1313,20 @@ static void adv_set_output(int mode) {   // 0 composite, 1 S-video, 2 component 
     if (mode < 2) r82 |= 0x02;              // SD DAC output 1 (composite / S-video only)
     if (!colour_setup()) r82 &= ~0x08;      // pedestal: NTSC family and PAL-M (7.5 IRE setup)
     adv_write(0x82, r82);
+    // Colour scale (scoped 2026-12-22, two units alike): the encoder's colour difference outputs come out
+    // low, Cb about 3.5 % and Cr 2.3 % against the burst (composite, S-video) and against Y (YPbPr), so
+    // Cb x 1.031, Cr x 1.023. Its RGB is right in colour, but in 525-line standards it carries a 7.5 %
+    // setup (black 52 mV above blanking, white unchanged, whatever 0x82 bit 3 / 0x83 bit 0 say, with and
+    // without rgb_sync; scoped in NTSC): Y, Cb and Cr x 1.078 and brightness -8.4 IRE take it off; with component_setup=on RGB
+    // keeps it. In PAL there is none (black on blanking, 700 mV; with and without rgb_sync, two boards,
+    // scoped 2026-12-22). Scale = register / 128 (LSBs in 0x9C stay 0); brightness: 7-bit two's
+    // complement, 2.0156 steps per IRE. adv_regs still overrides.
+    bool rgb_comp = mode == 3 && !comp_setup && is_ntsc;
+    adv_write(0x9D, rgb_comp ? 0x8A : 0x80);                // Y scale
+    adv_write(0x9E, rgb_comp ? 0x8A : mode == 3 ? 0x80 : 0x84);   // Cb scale
+    adv_write(0x9F, rgb_comp ? 0x8A : mode == 3 ? 0x80 : 0x83);   // Cr scale
+    adv_write(0xA1, rgb_comp ? 0x6F : 0x00);                // brightness (bit 7: WSS blanking off)
+    adv_write(0x87, mode == 3 && !rgb_comp ? 0x00 : rgb_comp ? 0x09 : 0x01);   // bit 0 scale, bit 3 brightness
 }
 
 // Copy pattern p's data from flash to SRAM, so line building never waits on flash.
@@ -1321,8 +1375,46 @@ static void load_blocks(const xpat_t *x, int rows, int frames) {
     use_blocks = true;
 }
 
+// Snow: the pool filled with noise. Gaussian luma (mean 125, std 62 after the filter), clipped to black 16 /
+// white 235 as on a TV with no signal, [1 2 1] along the line for the short horizontal streaks, lines
+// independent, chroma 128. lut: a random byte -> Gaussian value, std 102 (the normal quantile by the Tukey
+// lambda approximation 4.91 * (q^0.14 - (1-q)^0.14), q = (i + 0.5) / 256).
+static inline uint32_t snow_clip(int y) { return y < 16 ? 16 : y > 235 ? 235 : y; }
+static void snow_fill(void) {
+    static const int16_t lut[256] = {
+        -292,-257,-238,-225,-215,-207,-200,-193,-188,-182,-178,-173,-169,-165,-162,-158,-155,-152,-149,-146,
+        -143,-141,-138,-136,-133,-131,-129,-126,-124,-122,-120,-118,-116,-114,-112,-111,-109,-107,-105,-104,
+        -102,-100,-99,-97,-96,-94,-93,-91,-90,-88,-87,-85,-84,-82,-81,-80,-78,-77,-76,-74,-73,-72,-70,-69,-68,
+        -67,-65,-64,-63,-62,-61,-59,-58,-57,-56,-55,-54,-52,-51,-50,-49,-48,-47,-46,-45,-44,-42,-41,-40,-39,
+        -38,-37,-36,-35,-34,-33,-32,-31,-30,-29,-28,-27,-26,-25,-24,-23,-22,-21,-20,-18,-17,-16,-15,-14,-13,
+        -12,-11,-10,-9,-8,-7,-6,-5,-4,-3,-2,-1,0,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,20,21,22,23,
+        24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,44,45,46,47,48,49,50,51,52,54,55,56,57,58,59,
+        61,62,63,64,65,67,68,69,70,72,73,74,76,77,78,80,81,82,84,85,87,88,90,91,93,94,96,97,99,100,102,104,
+        105,107,109,111,112,114,116,118,120,122,124,126,129,131,133,136,138,141,143,146,149,152,155,158,162,
+        165,169,173,178,182,188,193,200,207,215,225,238,257,292,
+    };
+    uint32_t x = snow_rng ^ time_us_32(); if (!x) x = 1;
+    uint32_t *w = (uint32_t *)pool;
+    int ra = 0, rb = 0;
+    for (int k = 0; k < POOL_BYTES / 8; k++) {     // 4 samples a step
+        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+        uint32_t z = x * 0x9E3779B1u; z ^= z >> 15;
+        int r0 = lut[z & 255], r1 = lut[z >> 8 & 255], r2 = lut[z >> 16 & 255], r3 = lut[z >> 24];
+        uint32_t y0 = snow_clip(125 + ((ra + 2 * rb + r0) >> 2)), y1 = snow_clip(125 + ((rb + 2 * r0 + r1) >> 2)),
+                 y2 = snow_clip(125 + ((r0 + 2 * r1 + r2) >> 2)), y3 = snow_clip(125 + ((r1 + 2 * r2 + r3) >> 2));
+        w[2 * k] = 0x00800080u | y0 << 8 | y1 << 24;
+        w[2 * k + 1] = 0x00800080u | y2 << 8 | y3 << 24;
+        ra = r2; rb = r3;
+    }
+    snow_rng = x;
+}
+
 static void load_pattern(int p) {
     show_bars = false; use_blocks = false; burst_off = false;
+    bool was_snow = snow_mode;
+    snow_mode = false;
+    if (was_snow) audio_set(audio_level_cur);   // the 1 kHz tone back
+    if (p == PAT_SNOW) { txt_set = 0; snow_fill(); burst_off = true; snow_mode = true; return; }
     txt_set = p == 0 ? 1 : (p == 1 && !is_ntsc) ? 2 : 0;
     int rows = is_ntsc ? 486 : 576;
     if (p == PAT_PICTURE) {
@@ -1336,7 +1428,8 @@ static void load_pattern(int p) {
     } else if (p == 1) {
         if (is_ntsc) load_blocks(&ntsc_smpte_pat, 486, 1);   // SMPTE bars, as esp32-fubk
         else load_blocks(&fubk_pat, 576, 2);
-    } else load_blocks(is_ntsc ? &ntsc_pm5644_pat : &pal_pm5644_pat, rows, 1);
+    } else if (is_ntsc) load_blocks(&ntsc_pm5644_pat, rows, 1);
+    else load_blocks(&pal_pm5644_pat, rows, 2);            // 2 frames, as the PM5644's fields 1-4 (anti-PAL)
 }
 
 static void wait_frame(void) {
@@ -1403,7 +1496,7 @@ static void video_switch(const std_t *ns) {
 static void set_pattern(int p) {
     blank_video = true;
     wait_frame(); wait_frame();              // both line buffers are black now
-    bool prog = p == PAT_PICTURE;
+    bool prog = p == PAT_PICTURE || p == PAT_SNOW;
     if (prog != (S->prog != 0))              // to / from the picture page: new line timing
         video_switch(is_ntsc ? (prog ? &STD_NTSC_P : &STD_NTSC) : (prog ? &STD_PAL_P : &STD_PAL));
     load_pattern(p);
@@ -1575,13 +1668,14 @@ static void parse_adv_regs(const char *v) {
     }
 }
 
-static const struct { const char *name; int code; } WSS_AR[] = {   // WSS group 1, bits b0..b3
-    { "4:3", 0x1 }, { "14:9-letterbox", 0x8 }, { "14:9-letterbox-top", 0x4 }, { "16:9-letterbox", 0xD },
-    { "16:9-letterbox-top", 0x2 }, { ">16:9-letterbox", 0xB }, { "14:9-full", 0x7 }, { "16:9-full", 0xE } };
+static const struct { const char *name; int code; } WSS_AR[] = {   // WSS group 1: register bit n = bn (b0 sent first),
+    // so EN 300 294's "b0 b1 b2 b3" read right to left (4:3 = 0 0 0 1 -> 0x8). Scoped 2026-12-21
+    { "4:3", 0x8 }, { "14:9-letterbox", 0x1 }, { "14:9-letterbox-top", 0x2 }, { "16:9-letterbox", 0xB },
+    { "16:9-letterbox-top", 0x4 }, { ">16:9-letterbox", 0xD }, { "14:9-full", 0xE }, { "16:9-full", 0x7 } };
 
 // SETTINGS.TXT. A line that is missing, misspelt or has an unknown value keeps the default.
 typedef struct {
-    bool rs, au, tt, cc, csu, tpar;
+    bool rs, au, tt, cc, csu, tpar, snow;
     int lvl, cs, ppm, phase, cdel, ws, wb, cg, cg_ar, hs, og, cl, pol;
     int start;                                      // start_pattern: -1 = SW4
     int output;                                     // output: -1 = SW1 / SW2, else 0..3
@@ -1626,6 +1720,7 @@ static void parse_settings(settings_t *c) {
         else if (!strcasecmp(k, "rgb_sync")) c->rs = on_off(v, c->rs);
         else if (!strcasecmp(k, "audio")) c->au = on_off(v, c->au);
         else if (!strcasecmp(k, "audio_level")) c->lvl = num(v, c->lvl);
+        else if (!strcasecmp(k, "snow")) c->snow = on_off(v, c->snow);
         else if (!strcasecmp(k, "teletext")) c->tt = on_off(v, c->tt);
         else if (!strcasecmp(k, "captions")) c->cc = on_off(v, c->cc);
         else if (!strcasecmp(k, "teletext_mode")) {
@@ -1726,6 +1821,7 @@ static void apply_settings(void) {
     }
     last_hash = settings_hash;
     ovr_output = c.output; ovr_ntsc = c.lines;
+    snow_cfg = c.snow;                             // the main loop switches
     uint8_t old_and[256], old_or[256];
     memcpy(old_and, adv_and, 256); memcpy(old_or, adv_or, 256);
     memset(adv_and, 0xFF, sizeof adv_and); memset(adv_or, 0, sizeof adv_or); adv_ovr_init = true;
@@ -1797,7 +1893,7 @@ static bool drive_ok;                         // firmware ends below the disk: t
 static void set_standard(bool ntsc, int p) {
     blank_video = true;
     wait_frame(); wait_frame();
-    bool prog = p == PAT_PICTURE;
+    bool prog = p == PAT_PICTURE || p == PAT_SNOW;
     video_switch(ntsc ? (prog ? &STD_NTSC_P : &STD_NTSC) : (prog ? &STD_PAL_P : &STD_PAL));
     make_bars();
     text_init();
@@ -1877,11 +1973,12 @@ int main(void) {
     ws[0] = 0;
     STD_PAL_P = STD_PAL;   STD_PAL_P.lines = pic_lines_pal;  STD_PAL_P.prog = 1;
     STD_NTSC_P = STD_NTSC; STD_NTSC_P.lines = pic_lines_ntsc; STD_NTSC_P.prog = 1;
-    bool prog = pattern == PAT_PICTURE;
+    snow_cfg = boot_cfg.snow;                   // zero (off) unless parsed
+    bool prog = SHOWN(pattern) == PAT_PICTURE || SHOWN(pattern) == PAT_SNOW;
     S = is_ntsc ? (prog ? &STD_NTSC_P : &STD_NTSC) : (prog ? &STD_PAL_P : &STD_PAL);
     make_bars();
     text_init();
-    load_pattern(pattern);
+    load_pattern(SHOWN(pattern));
 
     // Start the 27 MHz stream first so the encoder has a clock while it is configured.
     PIO pio = pio0;
@@ -1916,7 +2013,27 @@ int main(void) {
     gpio_pull_up(PIN_SDA); gpio_pull_up(PIN_SCL);   // weak; fit 4.7k external pull-ups too
 
     // Wait for the encoder to answer on either address; blink the LED meanwhile (wiring / power fault).
-    while (!adv_probe()) { gpio_xor_mask(1u << PIN_LED); sleep_ms(100); watchdog_update(); }
+    // After 2 s without an answer the USB drive starts anyway, VERSION.TXT saying so: a wiring fault
+    // shows as text, and BOOTSEL.TXT still updates the firmware. No video. If the encoder answers
+    // later, restart: a clean start (the drive is the computer's by then, its files are not rewritten).
+    {
+        uint32_t t0 = time_us_32();
+        bool fallback = false;
+        while (!adv_probe()) {
+            gpio_xor_mask(1u << PIN_LED);
+            if (!fallback && drive_ok && time_us_32() - t0 > 2000000) {
+                fallback = true;
+                drive_write_version("Encoder: no answer at I2C 0x2A or 0x2B (wiring, solder joints, power?). "
+                                    "No video until it answers.\r\n");
+                drive_usb_start();
+            }
+            uint64_t until = time_us_64() + 100000;
+            while (time_us_64() < until) if (fallback) drive_task();
+            if (fallback && drive_take_changes()) check_bootsel_file();
+            watchdog_update();
+        }
+        if (fallback) { crashes.magic = 0; watchdog_reboot(0, 0, 10); while (true) tight_loop_contents(); }
+    }
     gpio_put(PIN_LED, 1);                           // on: running
 
     static const int outmode[4] = { 0, 1, 2, 3 };
@@ -1924,6 +2041,12 @@ int main(void) {
     cur_mode = outmode[dips & 3];
     adv_set_output(cur_mode);
     if (drive_ok) {
+        // The encoder's revision code (0xBB bits 7:6), to tell chip versions apart (both boards so far: 1).
+        uint8_t bb = adv_read(0xBB);
+        char rev[96];
+        snprintf(rev, sizeof rev, "Encoder at I2C 0x%02X: revision code %d (register 0xBB = 0x%02X).\r\n",
+                 adv_addr, bb >> 6, bb & 0xF8);
+        drive_write_version(rev);
         if (!safe_start) { apply_settings(); apply_clock(false); }   // CLOCK.TXT: only a new save sets the clock
         drive_set_write_hook(ttx_fill);                      // teletext stays fed during copies
         drive_usb_start();
@@ -1950,18 +2073,19 @@ int main(void) {
             if (safe_start) { safe_start = false; gpio_put(PIN_LED, 1); }
             apply_clock(true); apply_settings(); apply_teletext();
         }
+        if (snow_mode != snow_cfg) set_pattern(SHOWN(pattern));   // snow= changed
         if (is_ntsc) {
             if (!S->prog && cc_enabled) cc_frame();
             if (sec != last_sec && cc_i >= cc_n) { cc_caption(sec); last_sec = sec; }
         } else ttx_fill();
         // Standards tour just switched on: the PM5644 card
-        if (tour_enter) { tour_enter = false; if (pattern != 0) { pattern = 0; set_pattern(0); } }
+        if (tour_enter) { tour_enter = false; if (pattern != 0) { pattern = 0; set_pattern(SHOWN(0)); } }
         // BOOTSEL: next pattern on press (2 frames down = debounced); in the standards tour: next standard
         bool next_std = false;
         if (bootsel_pressed()) {
             if (++btn_frames == 2) {
                 if (std_tour) next_std = true;
-                else { pattern = next_shown(pattern); set_pattern(pattern); }
+                else if (!snow_cfg) { pattern = next_shown(pattern); set_pattern(pattern); }
             }
         } else btn_frames = 0;
         if (std_tour && tour_secs && time_us_64() - tour_t0 >= (uint64_t)tour_secs * 1000000u) next_std = true;
@@ -1975,10 +2099,10 @@ int main(void) {
         }
         dips = effective_dips(read_dips());
         // SW4 flipped: jump to its pattern (not in the standards tour)
-        if ((dips & 8) != sw4) { sw4 = dips & 8; if (!std_tour) { pattern = sw4 ? 1 : 0; set_pattern(pattern); } }
+        if ((dips & 8) != sw4) { sw4 = dips & 8; if (!std_tour) { pattern = sw4 ? 1 : 0; set_pattern(SHOWN(pattern)); } }
         // SW3 / standard= changed: wait ~0.2 s to ignore switch bounce, then switch 625 <-> 525 live
         bool change = ((dips & 4) != 0) != is_ntsc;
-        if (change) { if (++std_change > 5) { std_change = 0; set_standard(dips & 4, pattern); } }
+        if (change) { if (++std_change > 5) { std_change = 0; set_standard(dips & 4, SHOWN(pattern)); } }
         else std_change = 0;
         int m = outmode[dips & 3];
         if (m != cur_mode) { cur_mode = m; adv_set_output(m); }

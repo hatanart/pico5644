@@ -24,6 +24,7 @@ typedef struct {                        // sequential reader over a file's clust
 
 void drive_init(void);                  // check / format the disk, create missing default files
 void drive_usb_start(void);
+void drive_write_version(const char *extra);   // VERSION.TXT + extra line; before drive_usb_start
 void drive_task(void);                  // USB work + write-back; call often from the main loop
 bool drive_take_changes(void);          // true once after the computer has stopped writing
 bool drive_busy(void);                  // the computer has written and not yet settled

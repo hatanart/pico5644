@@ -15,7 +15,7 @@ standard, RCA jacks for video, C-SYNC and audio.*
 
 > ✅ **Status:** works on the rev 1 PCB. All outputs, the patterns, teletext, audio, the USB drive and
 > the settings are confirmed on hardware. Still open are only things that need equipment we do not
-> have: closed captions, TOP, PAL-N colour and the WSS / CGMS-A flag details. See [Status](#status).
+> have: closed captions on a decoder, TOP and PAL-N colour. See [Status](#status).
 
 ## Features
 
@@ -28,6 +28,7 @@ standard, RCA jacks for video, C-SYNC and audio.*
 | Data | teletext (carousel from `.tti` files, subpages, Fastext, TOP, packet 8/30), WSS | closed captions CC1, CGMS-A |
 | Text in the cards | PM5644 boxes (8 + 12 characters), FuBK name box (13), Philips PM8503 font | PM5644 boxes |
 | Audio | 1 kHz sine, mono, locked to the video clock | same |
+| Snow | an old TV with no station: noise and hiss, for film and stage props (`snow=on`) | same |
 
 The encoder oversamples 16 × and makes sync, burst and colour itself, so the analogue signal is cleaner
 than a DAC-driven generator: real sine-shaped subcarrier on a scope.
@@ -42,7 +43,7 @@ than a DAC-driven generator: real sine-shaped subcarrier on a scope.
 | SW3 | OFF 625 lines (PAL), ON 525 lines (NTSC); switches live (a few black frames) |
 | SW4 | pattern at power-up: OFF PM5644, ON FuBK (625) / SMPTE bars (525); flipping it jumps there |
 | BOOTSEL (on the Pico) | next pattern |
-| Pico LED | on while the generator runs; blinks once (0.2 s off) when it has read a changed `SETTINGS.TXT`, also at power-up; blinks fast while the encoder does not answer on I²C; blinks slowly (about 1 Hz) in safe start, see [USB drive](#usb-drive) |
+| Pico LED | on while the generator runs; blinks once (0.2 s off) when it has read a changed `SETTINGS.TXT`, also at power-up; blinks fast while the encoder does not answer on I²C (after 2 s the USB drive comes up anyway, `VERSION.TXT` saying so, and `BOOTSEL.TXT` still works); blinks slowly (about 1 Hz) in safe start, see [USB drive](#usb-drive) |
 
 `output=`, `standard=` and `start_pattern=` in `SETTINGS.TXT` replace SW1/SW2, SW3 and SW4 (at power-up);
 `off` leaves the switch in charge.
@@ -76,6 +77,14 @@ look the same in 625 and 525; they differ in black level, PLUGE levels and multi
 | 16 | 256-colour picture, 320 pixels wide, **non-interlaced**: 288p in 312-line fields (about 50.1 Hz) / 240p in 261-line fields (about 60.3 Hz), the lengths at which the encoder shows it where esp32-fubk has it. The line timing changes on the fly; the TV re-locks |
 
 Patterns 2–16 follow [esp32-fubk](https://github.com/hatanart/esp32-fubk), regenerated for 13.5 MHz.
+
+**Snow** is not in the button's cycle: `snow=on` in [SETTINGS.TXT](#settingstxt) shows an old TV with
+no station, whatever the pattern, until `snow=off`. Like a set with nothing to lock to, it is
+non-interlaced (288p / 240p, as the picture page) and has no colour burst, so the TV's colour killer
+keeps it black and white. The noise is Gaussian and smoothed along each line, so the grains are the
+short horizontal streaks of real snow, and no two lines repeat. Hiss replaces the 1 kHz tone, at the
+same `audio_level`. Sync stays clean, so every display locks to it. Teletext and WSS keep their own
+settings: turn them off for a real "no station", as some TVs show the teletext station name.
 
 ### What you should see
 
@@ -271,7 +280,8 @@ Changes apply when the file is saved. A missing line, a misspelt name or an unkn
 | `picture_field_lines_pal`, `picture_field_lines_ntsc` | picture page only: field length, PAL 310–316 (default 312), NTSC 258–266 (default 261) |
 | `hsync_polarity`, `vsync_polarity`, `csync_ttl_polarity` | `negative` (low = sync) / `positive` for the 3.3 V sync outputs on GP26–GP28 |
 | `output_gain` | output level trim, −7.5…+7.5 % (all outputs) |
-| `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y `on` / `off` |
+| `component_levels`, `component_setup` | YPbPr colour difference levels `700` (EBU/SMPTE), `betacam` (1000 mV), `mii` (648 mV); 7.5 IRE setup on Y (YPbPr) and on RGB `on` / `off` (default; the encoder's own RGB setup in NTSC is taken off, see [Analogue parts](#analogue-parts)) |
+| `snow` | `on` / `off` (default): an old TV with no station, noise and hiss instead of the pattern and the tone (see [Patterns](#patterns)). While on, the BOOTSEL button and SW4 change nothing |
 | `adv_regs` | expert: ADV7391 register overrides, comma separated: `reg=value` sets, `reg\|bits` sets bits, `reg&mask` keeps only the mask's bits. Examples: `0x84\|0x40` the encoder's own colour bars, `0x84\|0x10` chroma off (black and white), `0x84\|0x20` burst off, `0x89\|0x01` undershoot limiter at −11 IRE. They stay in force through DIP changes and pattern switches; see the ADV7391 datasheet and leave reserved bits alone |
 
 ### Teletext
@@ -386,6 +396,14 @@ composite sync, so it should work, from what we know of these monitors:
   shield. Touch the shell first when plugging in. Rev 2 idea: a low-capacitance ESD diode array (< 1 pF per
   line) from each video line to analogue ground at the jacks. C-SYNC (680 Ω) and audio (2.2 kΩ) are
   already behind resistors.
+- **Encoder calibration** (scoped 2026-12-22, two units alike within 0.1 %): the ADV7391's colour
+  difference outputs come out low, Cb about 3.5 % and Cr 2.3 % (composite and S-video against the
+  burst, YPbPr against Y), so the firmware scales Cb × 1.031 and Cr × 1.023 (0x9E = 0x84, 0x9F = 0x83).
+  Its RGB is right in colour, but in NTSC it carries a 7.5 % setup (black 52 mV above blanking, white
+  unchanged, whatever the pedestal bits say, with or without `rgb_sync`); with `component_setup=off` the firmware takes it off with
+  the encoder's Y/colour scale (× 1.078) and brightness (−8.4 IRE) controls. Black then sits within
+  4 mV of blanking and the 75 % bars within 1–2 %. In PAL its RGB has no setup (black on blanking,
+  700 mV, with and without `rgb_sync`), so nothing is corrected. `adv_regs` overrides all of this.
 - **Shorts:** the DAC outputs are current sources; the datasheet allows a short of an analogue output to any
   supply or ground for an indefinite time. A shorted or faulty cable just loses the picture. Only a voltage
   driven into the outputs from outside (beyond −0.3 V … 3.3 V) is outside the ratings.
@@ -411,9 +429,18 @@ generator. The main differences:
 ### PM5644
 
 - **Data:** the pattern EPROMs of the PM5644G00 (PAL) and PM5644M00 (NTSC) units are 13.5 MHz 4:2:2,
-  720 samples per line, the encoder's own format: used as stored, without resampling.
+  720 samples per line, the encoder's own format: used as stored, without resampling. One change:
+  the EPROMs store the chroma 2 (PAL) / 3 (NTSC) samples ahead of the luma, to make up for the
+  PM5644's own analog chroma filters; the ADV7391 has no such delay, so the converter delays the
+  chroma by that much (otherwise it came out 150 / 230 ns early, with bumps on RGB at colour edges).
+  Luma is 10-bit, as on the original: a fifth EPROM holds the 2 low bits of every sample.
+- **Anti-PAL borders (PAL):** the castellations in the left and right borders carry chroma that
+  flips from line to line against the PAL scheme (V on the left, U on the right), so a delay-line TV
+  shows them grey. The PM5644 plays two frames for this (fields 1-4), the second with the line
+  variants swapped, so the signal repeats every frame although the PAL switch flips from frame to
+  frame (625 lines). Played here the same way.
 - **Line order** from the card's own control code ([docs/pm5644-line-timing.md](docs/pm5644-line-timing.md)):
-  all lines of both fields, black half lines as on the original. Not compared with a real unit's
+  all lines of both fields, with the half lines at the top and bottom (PAL 23 / 623, NTSC 283 / 263). Not compared with a real unit's
   output (see [Status](#status)).
 - **Only the stored pattern:** the colour circle from the EPROMs, none of the generator's other
   functions (no clock, no genlock, no remote control).
@@ -480,8 +507,11 @@ USB ID (see [USB ID](#usb-id)); until then, build it as above. Flashing new firm
 Without reaching the button: copy a file named `BOOTSEL.TXT` containing the word `BOOTSEL` (in capitals) to the
 PICO5644 drive and the Pico restarts in BOOTSEL mode: its RP2350 drive appears and takes the
 `.uf2`. The Pico deletes `BOOTSEL.TXT` itself before it restarts.
-`VERSION.TXT` on the drive shows the firmware version and build date; the firmware writes it at
-power-up. The version is set in one place, `CMakeLists.txt`.
+`VERSION.TXT` on the drive shows the firmware version, the source it was built from and the build
+date, e.g. `pico5644 firmware 0.99 (v0.99), built 2026-12-22`, and the encoder: its I²C address and
+revision code, or that it does not answer. The firmware writes it at power-up. The
+version is set in one place, `CMakeLists.txt`; the source is `git describe` of the checkout (a tag, or
+a commit as `v0.99-3-g1a2b3c4`), with `-dirty` for uncommitted changes (`tools/version.cmake`).
 
 Build-time settings in `src/main.c`: `CSYNC_DELAY` (CSYNC timing in 37 ns steps; default 82, scoped on rev 1; the datasheet
 pipeline delay for RGB / component is 84),
@@ -527,7 +557,8 @@ Confirmed on the rev 1 PCB:
 - ✅ composite, S-video, YPbPr and RGB outputs; `rgb_sync=on` puts sync on R, G and B (each one alone shows a picture on a composite input)
 - ✅ live PAL / NTSC switch with SW3 (no restart, the USB drive stays connected)
 - ✅ teletext serial mode (page counter runs up from 100, as on Ceefax)
-- ✅ WSS: a Samsung plasma follows the aspect ratio (with `wss=off` it keeps the last one until the source changes)
+- ✅ WSS on the scope: line 23 at 11.0 µs, run-in and start code as EN 300 294, b0 first, data ends at 38.4 µs; aspect `4:3` = b0..b3 0 0 0 1 and the film, surround and copyright flags in the right bits (the aspect codes were bit-reversed until 2026-12-21).
+- ✅ WSS on a TV (2026-12-22, with the corrected codes and the PM5644's half line on line 23): a Samsung plasma zooms for `16:9-letterbox`, `16:9-letterbox-top` and `>16:9-letterbox`, and `off` takes it back to normal. `4:3`, `14:9-full` and `16:9-full` look about the same as `off` there; the 14:9 letterbox codes were not tried
 - ✅ standards tour (`standard=all`); on a Samsung plasma NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60 all show colour (PAL-N flickers: the set does not support it)
 - ✅ `adv_regs` overrides (`0x84|0x40` shows the encoder's own colour bars)
 - ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
@@ -535,31 +566,35 @@ Confirmed on the rev 1 PCB:
 - ✅ picture page placement: in 312 / 261-line fields it sits where esp32-fubk has it (313 / 262 lines put it lower; NTSC repeated its last line); teletext on the picture page
 - ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
 - ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
-- ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low, black half lines): checked on a TV
+- ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low): checked on a TV; the half lines were corrected 2026-12-22: PAL top edge (lines 23 and 336) checked on the scope, PAL 623 and the NTSC ones not yet
 - ✅ `hide_pattern_pal` / `hide_pattern_ntsc`: BOOTSEL skips the listed patterns per standard; a hidden start pattern (SW4) still shows
 - ✅ FuBK anti-PAL boxes: grey on a Samsung plasma, almost grey on a Panasonic CRT (PAL delay line decoders); stripes on a scaler and on component, as expected
 - ✅ `BOOTSEL.TXT` firmware update and `VERSION.TXT`; text edges without encoder ringing (scoped)
+- ✅ snow (`snow=on`): picture on a TV, hiss on a lab amplifier; switching on and off while running
 - ✅ USB serial number from the chip ID (`lsusb`: 16 hex digits, the same as the boot ROM's), the drive mounts as PICO5644
+- ✅ closed caption waveform on the scope: line 21 of the odd field, clock run-in, start bit, bytes in register order 0x93 then 0x94, LSB first, 50 IRE. A decoder (CC-capable NTSC TV) has not shown the text yet
+- ✅ colour levels on the scope (75 % bars, PAL and NTSC): composite chroma within 1 % after the calibration above (3–4 % low before), hue within 1.5°; YPbPr Pb and Pr within about 1 % of Y (4 % low before); RGB primaries within 1–2 %, black on blanking (NTSC: after the setup correction; PAL needs none: black within 10 mV, 687–707 mV to white, two boards). The second board measured the same as the first within 0.1 % (composite) and 1 % (RGB, YPbPr)
+- ✅ PM5644 chroma timing on the scope: chroma 50 % points within 5 ns (PAL) / 25 ns (NTSC) of the luma at the bar edges (150 / 230 ns early before); the bump on RGB G at the yellow–cyan edge went from +127 mV to ringing within ±27 mV (unterminated)
+- ✅ CGMS-A waveform on the scope: line 20 of the odd field at 11.2 µs, start cells 1 0, then C0..C19 at 2.235 µs, C0 first, about 70 IRE (68 against our white); aspect in C0, copy bits in C6..C7 (copy-once = 1 0, as IEC 61880 bits 7..8); the ADV's CRC (x⁶+x+1, preset 111111) checked by hand
 
-Not yet verified on hardware (closed captions, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
+Not yet verified on hardware (closed captions on a decoder, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
 
 - ❓ PAL-N colour: the burst scopes at 3.5822 MHz as it should, but no display we have decodes PAL-N (four tried, all black and white). Needs a set from Argentina, Uruguay or Paraguay
-- ❓ WSS flags, CGMS-A (the CGMS-A copy bits' order in particular)
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
-- ❓ closed caption byte order (needs a CC-capable NTSC TV or decoder)
 - ❓ rare thin line of missing colour while a big copy writes flash (much reduced by forcing the Pico 2's buck converter into PWM mode, GP23 high: a supply / clock effect)
 - ❓ PM5644 position compared with a real generator's output. The line order is taken from the PM5644's own control
-  code (an 8051 program in the control EPROM, which plays the line tables): the black half lines and the blanking
+  code (an 8051 program in the control EPROM, which plays the line tables): the half lines and the blanking
   lines fall where that code puts them. PAL is centred on the frame and matches the manual's specifications (14 grid
   lines, circle 88 % of the picture height, centre cross lines in reverse field order); NTSC sits half a line low, as the
-  original. Also not compared: anti-PAL phase, 3.5 IRE PLUGE step
+  original. Also not compared: anti-PAL phase (which of the two frames meets which PAL switch phase is
+  not fixed here: the encoder's switch runs free from its reset), 3.5 IRE PLUGE step
 
 ## USB ID
 
 The firmware uses the pid.codes **test** ID 1209:0001, which is for development only. A released version
 needs its own ID: a PID from Raspberry Pi for RP2350 products
 ([raspberrypi/usb-pid](https://github.com/raspberrypi/usb-pid)) has been applied for, and the first
-prebuilt release waits for it. The ID is set in `src/drive.c`.
+prebuilt release, 1.00, waits for it. Until then the version is 0.99, as source only. The ID is set in `src/drive.c`.
 
 The USB serial number is the RP2350's chip ID from its OTP memory (16 hex digits), so every board
 has its own and several can be plugged in at once.

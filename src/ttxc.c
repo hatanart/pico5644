@@ -159,7 +159,8 @@ static bool index_fn(const drive_file_t *f, void *ctx) {
     int l = strlen(f->name);
     if (l <= 4 || strcasecmp(f->name + l - 4, ".tti") || f->name[0] == '.') return true;
     drive_reader_t r; drive_open(&r, f);
-    int ns = 0, ct = 8, cycles = 0;
+    int ns = 0, ct = 8, cycles = 0, pf = 0;   // pf: the last PF coding (also before the first PN)
+    bool pf_set = false;                      // this subpage has its own PF line
     ttxc_sub_t *cur = NULL;
     char title[12];
     memset(title, ' ', sizeof title);
@@ -175,13 +176,22 @@ static bool index_fn(const drive_file_t *f, void *ctx) {
             if (ns == FILE_SUBS) { cur = NULL; continue; }
             cur = &fsubs[ns];
             fpage[ns++] = hexval(line + 3, 3);
-            *cur = (ttxc_sub_t){ r.pos, r.cluster, strlen(line + 3) >= 5 ? hexval(line + 6, 2) : 0, 0x8000, 0 };
+            *cur = (ttxc_sub_t){ r.pos, r.cluster, strlen(line + 3) >= 5 ? hexval(line + 6, 2) : 0, 0x8000, pf };
+            pf_set = false;
         } else if (!strncmp(line, "CT,", 3)) {
             ct = atoi(line + 3);
             const char *c = strchr(line + 3, ',');
             cycles = c && (c[1] == 'C' || c[1] == 'c');
         } else if (cur && !strncmp(line, "SC,", 3)) cur->subcode = hexval(line + 3, 4);
         else if (cur && !strncmp(line, "PS,", 3)) cur->ps = hexval(line + 3, 4);
+        else if (!strncmp(line, "PF,", 3)) {           // PF,<function>,<coding> (vbit2): how rows 1..25 are coded
+            pf = strlen(line) >= 6 ? hexval(line + 5, 1) & 7 : 0;
+            if (cur) { cur->coding = pf; pf_set = true; }
+        } else if (cur && !pf_set && !strncmp(line, "OL,28,", 6)) {   // X/28/0,2,3,4 without PF: coding from its first triplet
+            uint8_t c[4];
+            if (decode(line + 6, c, 4) == 4 && ((c[0] & 15) <= 4 && (c[0] & 15) != 1))
+                cur->coding = (((c[1] & 0x3F) | (c[2] & 0x3F) << 6 | (c[3] & 0x3F) << 12) >> 4) & 7;
+        }
     }
     for (int i = 0; i < ns;) {                       // consecutive subpages with the same number = a page
         int j = i;
@@ -189,8 +199,10 @@ static bool index_fn(const drive_file_t *f, void *ctx) {
         ttxc_page_t pg = { fpage[i], j - i, ct < 1 ? 1 : ct > 255 ? 255 : ct, cycles, 0, f->size, { 0 } };
         memcpy(pg.title, title, sizeof title);
         wput(&pg, sizeof pg);
+        bool any_sc = false;                         // 1, 2, .. only if SC gives none (a real 0000 stays)
+        for (int k = i; k < j; k++) if (fsubs[k].subcode) any_sc = true;
         for (int k = i; k < j; k++) {
-            if (j - i > 1 && !fsubs[k].subcode) fsubs[k].subcode = k - i + 1;   // 1, 2, .. if SC gives none
+            if (j - i > 1 && !any_sc) fsubs[k].subcode = k - i + 1;
             wput(&fsubs[k], sizeof fsubs[k]);
         }
         hdr.npages++; hdr.nsubs += j - i;
@@ -260,6 +272,7 @@ void ttxc_open(const ttxc_page_t *p, const ttxc_sub_t *s, ttxc_iter_t *it) {
     r->in_cluster = s->pos % drive_cluster_bytes();
     it->r = it->start;
     it->phase = 0;
+    it->coding = s->coding;
 }
 
 static void mrag(uint8_t *p, int mag, int row) { p[0] = HAM[(mag & 7) | (row & 1) << 3]; p[1] = HAM[row >> 1]; }
@@ -267,6 +280,31 @@ static void mrag(uint8_t *p, int mag, int row) { p[0] = HAM[(mag & 7) | (row & 1
 // The subpage's lines are read three times: Fastext links (X/27/0, the first FL line), then the
 // enhancement packets (X/27/4+, X/28, X/26), then the rows 1..25, so the links and enhancements
 // arrive right after the header, before the rows, as decoders expect (and as vbit2 sends them).
+// Row 1..25 bytes by the page's PF coding (ETS 300 706 9.4.2.1; in the file, coded values are
+// chr(0x40 | value)). Missing bytes: spaces, HAM[0] or 0x7F triplet characters, as vbit2.
+static void code_row(uint8_t *d, uint8_t *c, int n, int coding) {
+    int z0 = 0;
+    if (coding == 5) {                                // per packet: byte 0 gives this row's coding
+        coding = n ? c[0] & 15 : 0;
+        d[0] = HAM[coding]; z0 = 1;
+        if (coding > 4) coding = 0;
+    }
+    switch (coding) {
+    case 1: for (int z = z0; z < 40; z++) d[z] = z < n ? c[z] : ' '; break;           // 8-bit data
+    case 2:                                                                             // 13 triplets
+        for (int z = n; z < 40; z++) c[z] = 0x7F;
+        if (!z0) d[0] = HAM[c[0] & 15];
+        for (int t = 0; t < 13; t++)
+            ham2418((c[1 + 3 * t] & 0x3F) | (c[2 + 3 * t] & 0x3F) << 6 | (uint32_t)(c[3 + 3 * t] & 0x3F) << 12, d + 1 + 3 * t);
+        break;
+    case 3: for (int z = z0; z < 40; z++) d[z] = HAM[z < n ? c[z] & 15 : 0]; break;    // Hamming 8/4
+    case 4:                                                                             // AIT: 2 x (8 Hamming, 12 text)
+        for (int z = z0; z < 40; z++) d[z] = (z % 20) < 8 ? HAM[z < n ? c[z] & 15 : 0] : par(z < n ? c[z] : ' ');
+        break;
+    default: for (int z = z0; z < 40; z++) d[z] = par(z < n ? c[z] : ' ');             // 7-bit text
+    }
+}
+
 bool ttxc_packet(ttxc_iter_t *it, int mag, uint8_t out[42]) {
     static uint8_t c[80];
     for (;;) {
@@ -302,7 +340,7 @@ bool ttxc_packet(ttxc_iter_t *it, int mag, uint8_t out[42]) {
         if (!text) continue;
         int n = decode(text + 1, c, 80);
         if (it->phase == 2 && row >= 1 && row <= 25) {
-            for (int z = 0; z < 40; z++) d[z] = par(z < n ? c[z] : ' ');
+            code_row(d, c, n, it->coding);
         } else if (it->phase == 1 && (row == 26 || row == 28 || (row == 27 && n && (c[0] & 15) >= 4))) {
             for (int z = n; z < 40; z++) c[z] = 0x7F;
             d[0] = HAM[c[0] & 15];

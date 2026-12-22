@@ -10,7 +10,7 @@
 
 #define INDEX_OFFSET 0x0C0000u              // 2 x 64 KB in flash, below the drive
 #define INDEX_BYTES  0x010000u
-#define TTXC_MAGIC   0x33444E49u            // "IND3" (with titles, initial page, network ID)
+#define TTXC_MAGIC   0x34444E49u            // "IND4" (with titles, initial page, network ID, PF coding)
 
 typedef struct {
     uint32_t magic, gen;                    // generation: the newest valid area is the active one
@@ -23,7 +23,7 @@ typedef struct {
 } ttxc_hdr_t;
 // From byte 4096 of the area: npages x ( ttxc_page_t, nsub x ttxc_sub_t ), in directory order.
 typedef struct { uint16_t page, nsub; uint8_t ct, cycles; uint16_t pad; uint32_t size; char title[12]; } ttxc_page_t;  // page: mpp; size: its file's; title: DE (TOP)
-typedef struct { uint32_t pos; uint16_t cluster, subcode, ps, pad; } ttxc_sub_t;    // file position after PN
+typedef struct { uint32_t pos; uint16_t cluster, subcode, ps, coding; } ttxc_sub_t; // file position after PN; coding: PF (0 = text)
 
 #define TTXC_FIRST(h) ((const ttxc_page_t *)((const uint8_t *)(h) + 4096))
 #define TTXC_NEXT(p)  ((const ttxc_page_t *)((const ttxc_sub_t *)((p) + 1) + (p)->nsub))
@@ -33,6 +33,6 @@ const ttxc_hdr_t *ttxc_active(void);        // the current index, or NULL
 void ttxc_prepare(void);                    // power-up: erase the spare index area (before the video)
 uint32_t ttxc_hash(void (*yield)(void));    // fingerprint of the .tti files and vbit.conf
 bool ttxc_index(uint32_t hash, void (*yield)(void));   // rebuild into the other area; false: no pages
-typedef struct { drive_reader_t r, start; uint8_t phase; } ttxc_iter_t;   // position in a subpage
+typedef struct { drive_reader_t r, start; uint8_t phase, coding; } ttxc_iter_t;   // position in a subpage
 void ttxc_open(const ttxc_page_t *p, const ttxc_sub_t *s, ttxc_iter_t *it);
 bool ttxc_packet(ttxc_iter_t *it, int mag, uint8_t out[42]);     // next packet; false: end of subpage

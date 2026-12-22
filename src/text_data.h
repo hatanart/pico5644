@@ -74,5 +74,5 @@ static const uint16_t txt_chars[TXT_NGLYPH] = {32, 65, 66, 67, 68, 69, 70, 71, 7
 // top: first frame row of the glyph cell; ylo..yhi, x0..x1: the black box (frame rows, samples);
 // xc2: twice the centre sample; n: places
 typedef struct { int16_t top, ylo, yhi, x0, x1, xc2, n; } txt_box_t;
-static const txt_box_t txt_box_pal[3] = { { 56, 56, 97, 286, 435, 721, 8 }, { 434, 434, 475, 248, 474, 722, 12 }, { 286, 288, 326, 230, 490, 720, 13 } };
+static const txt_box_t txt_box_pal[3] = { { 56, 56, 97, 286, 436, 722, 8 }, { 434, 434, 475, 248, 474, 722, 12 }, { 286, 288, 326, 230, 490, 720, 13 } };
 static const txt_box_t txt_box_ntsc[2] = { { 54, 56, 91, 288, 432, 720, 8 }, { 360, 362, 397, 251, 469, 720, 12 } };
