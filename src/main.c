@@ -1240,7 +1240,9 @@ static bool colour_ire(void) {              // Y levels 714 / 286 mV (IRE system
 
 static void adv_apply_std(void) {
     static const double fsc[CS_COUNT] = { 315e6 / 88, 4433618.75, 3575611.49, 4433618.75, 4433618.75, 3582056.25, 315e6 / 88 };
-    static const uint8_t std[CS_COUNT] = { 0, 0, 2, 2, 1, 3, 0 };    // 0x80 bits 1..0: NTSC, PAL B..I, PAL M, PAL N
+    // 0x80 bits 1..0: 0 = NTSC, 1 = PAL B..I, 2 = PAL M. PAL-N is PAL B..I with its own subcarrier: the
+    // encoder's PAL N setting (3) sends a burst that does not swing (scoped 2026-12-23), so sets show no colour.
+    static const uint8_t std[CS_COUNT] = { 0, 0, 2, 2, 1, 1, 0 };
     int c = colour_now();
     adv_write(0x80, 0x10 | std[c]);                         // luma SSAF, chroma 1.3 MHz, standard
     uint32_t f = (uint32_t)(fsc[c] * (1.0 + sub_ppm * 1e-6) * 4294967296.0 / 27e6 + 0.5);

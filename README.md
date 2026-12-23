@@ -15,7 +15,7 @@ standard, RCA jacks for video, C-SYNC and audio.*
 
 > ✅ **Status:** works on the rev 1 PCB. All outputs, the patterns, teletext, audio, the USB drive and
 > the settings are confirmed on hardware. Still open are only things that need equipment we do not
-> have: closed captions on a decoder, TOP and PAL-N colour. See [Status](#status).
+> have: closed captions on a decoder and TOP. See [Status](#status).
 
 ## Features
 
@@ -559,7 +559,8 @@ Confirmed on the rev 1 PCB:
 - ✅ teletext serial mode (page counter runs up from 100, as on Ceefax)
 - ✅ WSS on the scope: line 23 at 11.0 µs, run-in and start code as EN 300 294, b0 first, data ends at 38.4 µs; aspect `4:3` = b0..b3 0 0 0 1 and the film, surround and copyright flags in the right bits (the aspect codes were bit-reversed until 2026-12-21).
 - ✅ WSS on a TV (2026-12-22, with the corrected codes and the PM5644's half line on line 23): a Samsung plasma zooms for `16:9-letterbox`, `16:9-letterbox-top` and `>16:9-letterbox`, and `off` takes it back to normal. `4:3`, `14:9-full` and `16:9-full` look about the same as `off` there; the 14:9 letterbox codes were not tried
-- ✅ standards tour (`standard=all`); on a Samsung plasma NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60 all show colour (PAL-N flickers: the set does not support it)
+- ✅ standards tour (`standard=all`); on a Samsung plasma NTSC, NTSC-J, NTSC-4.43, PAL-M and PAL-60 all show colour
+- ✅ PAL-N colour (corrected 2026-12-23): burst swings ±90° from line to line and the hues match our PAL within about 3° on the scope, subcarrier 229.2516 cycles per line; a Samsung plasma shows it. Before, the encoder's own PAL N setting was used, whose burst does not swing. A RetroScaler shows coloured stripes, before and after
 - ✅ `adv_regs` overrides (`0x84|0x40` shows the encoder's own colour bars)
 - ✅ CSYNC timing: within 15 ns of the RGB sync in PAL and NTSC (`CSYNC_DELAY` 82, scoped)
 - ✅ switching to / from the non-interlaced picture page without a restart (the TV or scaler takes a few seconds to resync, as with any mode change)
@@ -577,9 +578,8 @@ Confirmed on the rev 1 PCB:
 - ✅ PM5644 chroma timing on the scope: chroma 50 % points within 5 ns (PAL) / 25 ns (NTSC) of the luma at the bar edges (150 / 230 ns early before); the bump on RGB G at the yellow–cyan edge went from +127 mV to ringing within ±27 mV (unterminated)
 - ✅ CGMS-A waveform on the scope: line 20 of the odd field at 11.2 µs, start cells 1 0, then C0..C19 at 2.235 µs, C0 first, about 70 IRE (68 against our white); aspect in C0, copy bits in C6..C7 (copy-once = 1 0, as IEC 61880 bits 7..8); the ADV's CRC (x⁶+x+1, preset 111111) checked by hand
 
-Not yet verified on hardware (closed captions on a decoder, TOP, PAL-N and the comparison with an original PM5644 need equipment we do not have):
+Not yet verified on hardware (closed captions on a decoder, TOP and the comparison with an original PM5644 need equipment we do not have):
 
-- ❓ PAL-N colour: the burst scopes at 3.5822 MHz as it should, but no display we have decodes PAL-N (four tried, all black and white). Needs a set from Argentina, Uruguay or Paraguay
 - ❓ TOP on a TV that supports it (tables checked with the zvbi decoder)
 - ❓ rare thin line of missing colour while a big copy writes flash (much reduced by forcing the Pico 2's buck converter into PWM mode, GP23 high: a supply / clock effect)
 - ❓ PM5644 position compared with a real generator's output. The line order is taken from the PM5644's own control
