@@ -400,13 +400,25 @@ static void __not_in_flash_func(shift_line)(uint8_t *a, int n) {
 
 static void __not_in_flash_func(build_line_inner)(uint8_t *b, int line);
 
+// Soft picture edges: the first and last three luma samples x 1/8, 1/2, 7/8 (against ringing), as the
+// encoder's active video edge control does. That one (0x82 bit 7) also clips luma below 16, which took
+// away the PM5644's box below the centre cross and the PLUGE steps below black (scoped 2026-12-28).
+static void __not_in_flash_func(soft_edges)(uint8_t *a) {
+    static const uint8_t __not_in_flash("soft") w[3] = { 1, 4, 7 };
+    for (int i = 0; i < 3; i++) {
+        uint8_t *l = a + 1 + 2 * i, *r = a + 1439 - 2 * i;
+        *l = 16 + (*l - 16) * w[i] / 8;
+        *r = 16 + (*r - 16) * w[i] / 8;
+    }
+}
+
 static void __not_in_flash_func(build_line)(uint8_t *b, int line) {
     build_line_inner(b, line);
-    int n = h_shift;
-    if (n) {
-        int f, v;
-        if (line_info(line, &f, &v) >= 0) shift_line(b + 8 + S->blank_bytes, n);
-    }
+    int f, v;
+    if (line_info(line, &f, &v) < 0) return;
+    uint8_t *a = b + 8 + S->blank_bytes;
+    if (h_shift) shift_line(a, h_shift);
+    soft_edges(a);
 }
 
 static void __not_in_flash_func(build_line_inner)(uint8_t *b, int line) {
@@ -475,7 +487,7 @@ static void make_bars(void) {
     put_seg(b, x, 128, 235, 128, 128); x += 128;             // 100% white
     put_seg(b, x, 128,  16, 171, 148); x += 128;             // +Q  (20 IRE, black luma)
     put_seg(b, x, 126,  16, 128, 128); x += 126;             // black
-    put_seg(b, x,  34,   7, 128, 128); x += 34;              // PLUGE  3.5 IRE (blacker than black) (?)
+    put_seg(b, x,  34,   7, 128, 128); x += 34;              // PLUGE  3.5 IRE (blacker than black)
     put_seg(b, x,  34,  16, 128, 128); x += 34;              //        7.5 IRE (black)
     put_seg(b, x,  34,  25, 128, 128); x += 34;              //       11.5 IRE
     put_seg(b, x, 102,  16, 128, 128);                       // black
@@ -1278,7 +1290,7 @@ static void adv_init(void) {
         {0x01, 0x00},                                   // SD input mode
         {0x02, 0x20},                                   // YPrPb output select (changed by adv_set_output)
         {0x80, 0x10},                                   // NTSC, luma SSAF, chroma 1.3 MHz (standard set below)
-        {0x82, 0xC9},                                   // set by adv_set_output
+        {0x82, 0x49},                                   // set by adv_set_output
         {0x83, 0x04},                                   // reset value, set per standard below
         {0x84, 0x00},                                   // SFL mode off (SFL pin is the teletext request), burst + chroma on,
                                                         // 720 active pixels, DAC 2 = luma, DAC 3 = chroma
@@ -1310,8 +1322,8 @@ static void adv_set_output(int mode) {   // 0 composite, 1 S-video, 2 component 
     // 0x02 bit 5: 1 = YPrPb, 0 = RGB. Bits 4, 6, 7 (sync on RGB, sync on HSYNC/VSYNC pins) stay 0:
     // sync comes from CSYNC on GP11 and the VSYNC pin carries teletext data.
     adv_write(0x02, mode == 3 ? (rgb_sync ? 0x10 : 0x00) : 0x20);   // bit 4: sync on R, G and B
-    uint8_t r82 = 0xC9;                     // pixel data valid, active video edge control, pedestal, PrPb SSAF
-                                            // (datasheet scripts: 0xC9/0xCB NTSC, 0xC1/0xC3 PAL)
+    uint8_t r82 = 0x49;                     // pixel data valid, pedestal, PrPb SSAF. The datasheet scripts also set
+                                            // bit 7, active video edge control: it clips below black (soft_edges)
     if (mode < 2) r82 |= 0x02;              // SD DAC output 1 (composite / S-video only)
     if (!colour_setup()) r82 &= ~0x08;      // pedestal: NTSC family and PAL-M (7.5 IRE setup)
     adv_write(0x82, r82);

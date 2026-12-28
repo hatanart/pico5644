@@ -567,8 +567,10 @@ Confirmed on the rev 1 PCB:
 - ✅ picture page placement: in 312 / 261-line fields it sits where esp32-fubk has it (313 / 262 lines put it lower; NTSC repeated its last line); teletext on the picture page
 - ✅ `subcarrier_ppm` (far enough off, the TV loses colour), `chroma_delay`, `h_shift`; `subcarrier_phase` moves the burst phase on the scope (PAL and NTSC; a TV only re-locks with a brief flash, as expected)
 - ✅ RGB with our own CSYNC (C-SYNC jack, `rgb_sync=off`): same position as composite, also on the non-interlaced picture page
-- ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low): checked on a TV; the half lines were corrected 2026-12-22: PAL top edge (lines 23 and 336) checked on the scope, PAL 623 and the NTSC ones not yet
+- ✅ PM5644 cards placed as the card's own control code plays them (PAL centred, NTSC half a line low): checked on a TV; the half lines were corrected 2026-12-22: PAL 23 and 623 and NTSC 263 checked on the scope, NTSC 283 not (CGMS-A is on that line)
 - ✅ `hide_pattern_pal` / `hide_pattern_ntsc`: BOOTSEL skips the listed patterns per standard; a hidden start pattern (SW4) still shows
+- ✅ blacker than black (corrected 2026-12-28): the PM5644's dark box below the centre cross (−35 mV) and the lower PLUGE steps are on the output, in PAL and NTSC. Before, the encoder's active video edge control clipped everything below black
+- ✅ composite signal in all seven colour systems, WSS, CGMS-A, captions, teletext through every switch and after drive writes, PLUGE and colour bars: checked by `tools/hwtest.py`, which captures the board's output with a scope
 - ✅ FuBK anti-PAL boxes: grey on a Samsung plasma, almost grey on a Panasonic CRT (PAL delay line decoders); stripes on a scaler and on component, as expected
 - ✅ `BOOTSEL.TXT` firmware update and `VERSION.TXT`; text edges without encoder ringing (scoped)
 - ✅ snow (`snow=on`): picture on a TV, hiss on a lab amplifier; switching on and off while running
@@ -587,7 +589,7 @@ Not yet verified on hardware (closed captions on a decoder, TOP and the comparis
   lines fall where that code puts them. PAL is centred on the frame and matches the manual's specifications (14 grid
   lines, circle 88 % of the picture height, centre cross lines in reverse field order); NTSC sits half a line low, as the
   original. Also not compared: anti-PAL phase (which of the two frames meets which PAL switch phase is
-  not fixed here: the encoder's switch runs free from its reset), 3.5 IRE PLUGE step
+  not fixed here: the encoder's switch runs free from its reset)
 
 ## USB ID
 
